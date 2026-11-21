@@ -111,18 +111,18 @@ class UnifiedDefendedEngine(HierarchicalEnsembleEngine):
         )
         head_parent_states = {}
         if use_shared_backbone:
-            temp_model = copy.deepcopy(self.updater.multihead_model)
+            expected_len = sum(v.numel() for v in self.updater.multihead_model.state_dict().values())
             for hid, h_state in self.cluster_heads_state.items():
-                if h_state.weights is not None and len(h_state.weights) == len(model_to_vector(temp_model)):
-                    vector_to_model(h_state.weights.to(self.device), temp_model)
-                    head_parent_states[hid] = {k: v.clone() for k, v in temp_model.fc2_parent.state_dict().items()}
+                if h_state.weights is not None and len(h_state.weights) == expected_len:
+                    head_parent_states[hid] = self._extract_parent_head_state(h_state.weights)
 
         for client_id in all_clients:
             self.clients_state[client_id].weights = self.server_weights.clone()
             head_id = self.topology.get_neighbors(client_id)[0]
-            self.clients_state[client_id].parent_weights = (
-                self.cluster_heads_state[head_id].weights.clone()
-            )
+            if not (use_shared_backbone and getattr(self.config.clients, "hep_slim_state", False)):
+                self.clients_state[client_id].parent_weights = (
+                    self.cluster_heads_state[head_id].weights.clone()
+                )
             if head_id in head_parent_states:
                 self.clients_state[client_id].parent_head_state = {
                     k: v.clone() for k, v in head_parent_states[head_id].items()
@@ -146,6 +146,8 @@ class UnifiedDefendedEngine(HierarchicalEnsembleEngine):
                 getattr(self.clients_state[client_id], "participation_count", 0) + 1
             )
             self.clients_state[client_id] = updated_state
+            if hasattr(self, "_emit_heartbeat"):
+                self._emit_heartbeat(round_num=round_num, client_id=client_id)
             head_id = self.topology.get_neighbors(client_id)[0]
 
             # Track active class mask if available
@@ -285,12 +287,20 @@ class UnifiedDefendedEngine(HierarchicalEnsembleEngine):
             ens_acc, ens_loss = self.evaluate_ensemble(round_num)
             round_data["ensemble_test_accuracy"] = ens_acc
             round_data["ensemble_test_loss"] = ens_loss
+            round_data["open_test_accuracy"] = float(getattr(self, "_last_open_acc", ens_acc))
+            round_data["closed_test_accuracy"] = float(getattr(self, "_last_closed_acc", ens_acc))
 
             # Tail Fairness & Worst-Client Utility
             if self._last_per_client_accuracy:
                 accs = sorted(self._last_per_client_accuracy.values())
                 k = max(1, int(np.ceil(0.1 * len(accs))))
                 round_data["bottom10_fairness"] = float(np.mean(accs[:k]))
+                round_data["open_bottom10_fairness"] = self._summarize_bottom10(
+                    getattr(self, "_last_per_client_open_accuracy", {})
+                )
+                round_data["closed_bottom10_fairness"] = self._summarize_bottom10(
+                    getattr(self, "_last_per_client_closed_accuracy", {})
+                )
                 round_data["worst_client_min_accuracy"] = float(accs[0])
                 round_data["rawlsian_min_accuracy"] = float(accs[0])
                 round_data["accuracy_variance"] = float(np.var(accs))

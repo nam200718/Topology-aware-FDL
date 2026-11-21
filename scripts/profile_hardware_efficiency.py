@@ -44,15 +44,35 @@ def get_model_memory_mb(model: nn.Module) -> float:
     return total_bytes / (1024 * 1024)
 
 
+def _sync(torch_device: torch.device):
+    if torch_device.type == "cuda":
+        torch.cuda.synchronize(torch_device)
+
+
+def _emit_script_heartbeat(phase: str, step: int = 0):
+    hb_path = os.environ.get("FEDHEP_HEARTBEAT_FILE")
+    if not hb_path:
+        return
+    try:
+        os.makedirs(os.path.dirname(hb_path), exist_ok=True)
+        tmp_path = f"{hb_path}.tmp.{os.getpid()}"
+        with open(tmp_path, "w") as f:
+            json.dump({"pid": os.getpid(), "phase": phase, "round": step, "timestamp": time.time()}, f)
+        os.replace(tmp_path, hb_path)
+    except Exception:
+        pass
+
+
 def profile_batch_latencies(device: str, num_warmup: int = 25, num_measured: int = 150) -> Dict[str, Dict[str, float]]:
     """
     Profiles detailed millisecond execution latency per batch:
     Forward Pass, Backward Pass, Optimizer Step.
     """
     torch_device = torch.device(device)
+    use_foreach = torch_device.type in ("cuda", "cpu")
     batch_size = 32
     in_channels = 3
-    num_classes = 10
+    num_classes = 100
 
     results = {}
 
@@ -66,8 +86,9 @@ def profile_batch_latencies(device: str, num_warmup: int = 25, num_measured: int
     # -------------------------------------------------------------
     import gc
     gc.collect()
+    _emit_script_heartbeat("profile_fedavg", 1)
     model_fedavg = ResNet9(in_channels=in_channels, num_classes=num_classes).to(torch_device)
-    opt_fedavg = torch.optim.SGD(model_fedavg.parameters(), lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=False)
+    opt_fedavg = torch.optim.SGD(model_fedavg.parameters(), lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=use_foreach)
 
     for _ in range(num_warmup):
         opt_fedavg.zero_grad(set_to_none=True)
@@ -79,16 +100,19 @@ def profile_batch_latencies(device: str, num_warmup: int = 25, num_measured: int
     fwd_times, bwd_times, opt_times = [], [], []
     for _ in range(num_measured):
         opt_fedavg.zero_grad(set_to_none=True)
-        
+        _sync(torch_device)
         t0 = time.perf_counter()
         out = model_fedavg(images)
         loss = criterion(out, labels)
+        _sync(torch_device)
         t1 = time.perf_counter()
         
         loss.backward()
+        _sync(torch_device)
         t2 = time.perf_counter()
         
         opt_fedavg.step()
+        _sync(torch_device)
         t3 = time.perf_counter()
 
         fwd_times.append((t1 - t0) * 1000)
@@ -111,10 +135,11 @@ def profile_batch_latencies(device: str, num_warmup: int = 25, num_measured: int
     # -------------------------------------------------------------
     # 2. Ditto (2 separate models: Global + Personalized with Proximal Loss)
     # -------------------------------------------------------------
+    _emit_script_heartbeat("profile_ditto", 2)
     model_global = ResNet9(in_channels=in_channels, num_classes=num_classes).to(torch_device)
     model_local = ResNet9(in_channels=in_channels, num_classes=num_classes).to(torch_device)
-    opt_global = torch.optim.SGD(model_global.parameters(), lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=False)
-    opt_local = torch.optim.SGD(model_local.parameters(), lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=False)
+    opt_global = torch.optim.SGD(model_global.parameters(), lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=use_foreach)
+    opt_local = torch.optim.SGD(model_local.parameters(), lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=use_foreach)
 
     for _ in range(num_warmup):
         opt_global.zero_grad(set_to_none=True)
@@ -134,6 +159,7 @@ def profile_batch_latencies(device: str, num_warmup: int = 25, num_measured: int
 
     fwd_times, bwd_times, opt_times = [], [], []
     for _ in range(num_measured):
+        _sync(torch_device)
         t0 = time.perf_counter()
         opt_global.zero_grad(set_to_none=True)
         out_g = model_global(images)
@@ -145,14 +171,17 @@ def profile_batch_latencies(device: str, num_warmup: int = 25, num_measured: int
         w_loc = torch.nn.utils.parameters_to_vector(model_local.parameters())
         loss_prox = 0.5 * 0.1 * torch.sum((w_loc - w_glob) ** 2)
         loss_l = criterion(out_l, labels) + loss_prox
+        _sync(torch_device)
         t1 = time.perf_counter()
 
         loss_g.backward()
         loss_l.backward()
+        _sync(torch_device)
         t2 = time.perf_counter()
 
         opt_global.step()
         opt_local.step()
+        _sync(torch_device)
         t3 = time.perf_counter()
 
         fwd_times.append((t1 - t0) * 1000)
@@ -173,30 +202,52 @@ def profile_batch_latencies(device: str, num_warmup: int = 25, num_measured: int
     gc.collect()
 
     # -------------------------------------------------------------
-    # 3. HEP (1 Shared Backbone + 3 Heads Compute Multiplexing)
+    # 3. HEP (1 Shared Backbone + 3 Heads + 2-Stage Head-Only Final Epoch)
     # -------------------------------------------------------------
+    _emit_script_heartbeat("profile_hep", 3)
     model_thep = MultiHeadResNet9(in_channels=in_channels, num_classes=num_classes).to(torch_device)
-    opt_thep = torch.optim.SGD(model_thep.parameters(), lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=False)
+    opt_thep = torch.optim.SGD(model_thep.parameters(), lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=use_foreach)
 
     for _ in range(num_warmup):
         opt_thep.zero_grad(set_to_none=True)
-        r_out, p_out, l_out = model_thep(images, head="all")
+        h = model_thep.extract_features(images)
+        r_out = model_thep.fc2_root(h)
+        p_out = model_thep.fc2_parent(h)
+        l_out = model_thep.fc2_local(h)
         loss = criterion(r_out, labels) + criterion(p_out, labels) + criterion(l_out, labels)
         loss.backward()
         opt_thep.step()
 
     fwd_times, bwd_times, opt_times = [], [], []
-    for _ in range(num_measured):
+    for step_idx in range(num_measured):
+        # 2-stage schedule: 2 collaborative epochs (full backbone grad) + 1 specialization epoch (frozen backbone)
+        freeze_backbone = (step_idx % 3 == 2)
+        for name, param in model_thep.named_parameters():
+            if not name.startswith(("fc2_root", "fc2_parent", "fc2_local")):
+                param.requires_grad_(not freeze_backbone)
         opt_thep.zero_grad(set_to_none=True)
+        _sync(torch_device)
         t0 = time.perf_counter()
-        r_out, p_out, l_out = model_thep(images, head="all")
-        loss = criterion(r_out, labels) + criterion(p_out, labels) + criterion(l_out, labels)
+        if freeze_backbone:
+            with torch.no_grad():
+                h = model_thep.extract_features(images)
+            l_out = model_thep.fc2_local(h)
+            loss = criterion(l_out, labels)
+        else:
+            h = model_thep.extract_features(images)
+            r_out = model_thep.fc2_root(h)
+            p_out = model_thep.fc2_parent(h)
+            l_out = model_thep.fc2_local(h)
+            loss = criterion(r_out, labels) + criterion(p_out, labels) + criterion(l_out, labels)
+        _sync(torch_device)
         t1 = time.perf_counter()
 
         loss.backward()
+        _sync(torch_device)
         t2 = time.perf_counter()
 
         opt_thep.step()
+        _sync(torch_device)
         t3 = time.perf_counter()
 
         fwd_times.append((t1 - t0) * 1000)

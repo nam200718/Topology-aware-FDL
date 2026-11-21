@@ -62,11 +62,12 @@ class ClassFrequencyBalancedMaskedLoss(nn.Module):
             return F.cross_entropy(logits, targets)
 
 
-def compute_normalized_entropy_r_skew(probs: torch.Tensor, num_classes: int) -> float:
+def compute_normalized_entropy_r_skew(probs: torch.Tensor, num_classes: int, num_samples: int = None) -> float:
     """
     Normalized exponential Shannon entropy label skew metric:
-        R_skew = (exp(H(p)) - 1) / (C - 1)
-    where exp(H(p)) is the effective number of classes observed.
+        R_skew = (exp(H(p)) - 1) / (C_eff - 1)
+    where exp(H(p)) is the effective number of classes observed, and C_eff is the
+    expected finite-sample class support when num_samples is small relative to num_classes.
     Properties:
         - 1 class observed (Dirac skew): H = 0 -> R_skew = 0.0 (Pure Local Specialization)
         - Uniform k classes observed: H = ln(k) -> R_skew = (k - 1) / (C - 1)
@@ -75,12 +76,20 @@ def compute_normalized_entropy_r_skew(probs: torch.Tensor, num_classes: int) -> 
     import math
     if num_classes <= 1:
         return 1.0
+    if not isinstance(probs, torch.Tensor):
+        probs = torch.as_tensor(probs, dtype=torch.float32)
     probs = probs[probs > 0]
     if len(probs) == 0:
         return 1.0
     entropy = -(probs * torch.log(probs + 1e-8)).sum().item()
     eff_classes = math.exp(entropy)
-    r_skew = (eff_classes - 1.0) / float(num_classes - 1.0)
+    denom = float(num_classes - 1.0)
+    if num_samples is not None and num_samples > 1 and num_classes >= 20:
+        # Finite-sample occupancy calibration: expected exponential entropy of a uniform
+        # multinomial sample of size N over C classes is approx C * exp(-C / (2*N))
+        expected_iid_eff = float(num_classes) * math.exp(-float(num_classes) / (2.0 * float(num_samples)))
+        denom = max(1.0, min(denom, expected_iid_eff - 1.0))
+    r_skew = (eff_classes - 1.0) / denom
     return float(min(1.0, max(0.0, r_skew)))
 
 
@@ -135,6 +144,42 @@ def compute_binomial_loss_weights(
     alpha_p = lp / total if enable_parent_head else 0.0
     alpha_l = ll / total
     return lr, lp, ll, alpha_r, alpha_p, alpha_l
+
+
+def compute_dynamic_loss_weights(
+    r_skew: float, round_num: int = 1, max_rounds: int = 40,
+    num_classes: int = 100, local_classes: int = 20, num_clusters: int = 5,
+):
+    """Return normalized (lambda_r, lambda_p, lambda_l) loss weights for 3-tier heads."""
+    _, _, _, alpha_r, alpha_p, alpha_l = compute_dynamic_binomial_loss_weights(
+        r_skew=r_skew,
+        num_classes=num_classes,
+        local_classes=local_classes,
+        num_clusters=num_clusters,
+        enable_parent_head=True,
+    )
+    return alpha_r, alpha_p, alpha_l
+
+
+def compute_class_frequency_weights(
+    class_counts: torch.Tensor, active_mask: torch.Tensor = None, gamma: float = 0.5,
+) -> torch.Tensor:
+    """Compute normalized inverse-frequency class weights over active classes."""
+    w = 1.0 / (class_counts.float().clamp(min=0.0) ** gamma + 1e-4)
+    if active_mask is not None:
+        w = w * active_mask.float().to(w.device)
+    pos = w > 0
+    if pos.any():
+        w = w / (w[pos].mean() + 1e-8)
+    else:
+        w = torch.ones_like(w)
+    return w
+
+
+def compute_dynamic_temperature(r_skew: float) -> float:
+    """Calibrate ensemble softmax temperature from client label entropy ratio."""
+    return float(max(0.15, min(1.0, 0.25 + 0.5 * float(r_skew))))
+
 
 
 

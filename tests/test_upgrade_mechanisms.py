@@ -213,3 +213,77 @@ class TestTop2Routing:
         engine = self._engine_with_affinity(own_sim=0.8)
         engine.config.clients.top2_routing = False
         assert engine._apply_top2_routing((0.4, 0.3, 0.3), 0) == (0.4, 0.3, 0.3)
+
+
+class TestLatencyAndAccuracyUpgrades:
+    def test_compact_mobilenetv3_shared_bottleneck(self):
+        from src.core.model import MobileNetV3Small, MultiHeadMobileNetV3Small
+        single = MobileNetV3Small(in_channels=3, num_classes=100)
+        multi = MultiHeadMobileNetV3Small(in_channels=3, num_classes=100)
+        single_params = sum(p.numel() for p in single.parameters())
+        multi_params = sum(p.numel() for p in multi.parameters())
+        # Shared 576->1024 bottleneck keeps MultiHeadMobileNetV3Small within ~210K params of single model
+        assert multi_params < 1_850_000
+        assert (multi_params - single_params) == 2 * (1024 * 100 + 100)
+        x = torch.randn(4, 3, 32, 32)
+        feats = multi.extract_features(x)
+        assert feats.shape == (4, 1024)
+        r, p, l = multi(x, head="all")
+        assert r.shape == (4, 100) and p.shape == (4, 100) and l.shape == (4, 100)
+
+    def test_finite_sample_r_skew_calibration(self):
+        import numpy as np
+        from src.core.loss import compute_normalized_entropy_r_skew
+        rng = np.random.RandomState(42)
+        # 200 samples drawn uniformly from 100 classes
+        samples = rng.randint(0, 100, size=200)
+        counts = np.bincount(samples, minlength=100)
+        probs = counts / counts.sum()
+        raw_r = compute_normalized_entropy_r_skew(probs, 100, num_samples=None)
+        cal_r = compute_normalized_entropy_r_skew(probs, 100, num_samples=200)
+        assert cal_r > raw_r
+        assert cal_r >= 0.95
+
+    def test_heartbeat_and_round_checkpoint_resume(self, tmp_path, monkeypatch):
+        import json
+        import os
+        import numpy as np
+        from src.core.hierarchical_ensemble_engine import HierarchicalEnsembleEngine
+        hb_file = tmp_path / "hb.json"
+        monkeypatch.setenv("FEDHEP_HEARTBEAT_FILE", str(hb_file))
+
+        engine = object.__new__(HierarchicalEnsembleEngine)
+        engine.device = "cpu"
+        engine.config = type("Cfg", (), {
+            "experiment_name": "test_exp",
+            "num_rounds": 5,
+            "env": type("Env", (), {"output_dir": str(tmp_path)})(),
+        })()
+        engine._emit_heartbeat(round_num=2, client_id=4, phase="train")
+        assert hb_file.exists()
+        hb_data = json.loads(hb_file.read_text())
+        assert hb_data["round"] == 2 and hb_data["client_id"] == 4
+
+        st = ClientState(client_id=0, initial_weights=torch.ones(8) * 3.0)
+        st.local_head_state = {"w": torch.ones(4) * 2.0}
+        engine.clients_state = {0: st}
+        engine.server_weights = torch.ones(8) * 5.0
+        engine.cluster_heads = {0: torch.ones(8) * 7.0}
+        engine.client_clusters = {0: 0}
+        engine.last_sampled_round = {0: 2}
+        engine.all_client_deltas = {0: np.ones(4, dtype=np.float32)}
+        engine.local_rng = np.random.RandomState(99)
+        engine.metrics = type("M", (), {"history": [{"round": 1}, {"round": 2}], "round_metrics": []})()
+
+        engine.save_round_checkpoint(2)
+        assert os.path.exists(engine._checkpoint_path())
+
+        # Mutate state and restore from checkpoint
+        engine.server_weights = torch.zeros(8)
+        engine.clients_state[0].weights = torch.zeros(8)
+        resumed = engine.load_round_checkpoint()
+        assert resumed == 2
+        assert torch.allclose(engine.server_weights, torch.ones(8) * 5.0)
+        assert torch.allclose(engine.clients_state[0].weights, torch.ones(8) * 3.0)
+        assert torch.allclose(engine.clients_state[0].local_head_state["w"], torch.ones(4) * 2.0)
+

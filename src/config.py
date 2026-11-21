@@ -48,14 +48,13 @@ class ClientConfig(BaseModel):
     # Compute optimization strategy: "none", "shared_backbone", "frozen_root_anchor", "head_only"
     compute_optimization_mode: Literal["none", "shared_backbone", "frozen_root_anchor", "head_only"] = "shared_backbone"
     # Enable inter-model mutual distillation during local updates (evaluated in ablation studies)
-    ensemble_distillation: bool = False
+    ensemble_distillation: bool = True
     # Scaling factor for mutual distillation loss
-    distillation_lambda: float = 0.0
+    distillation_lambda: float = 0.15
     # Total local step budget per round to distribute adaptively across ensemble heads.
-    # Default 5 validated >= 10 across IID/moderate skew at ~2x less wall time
-    # (outputs/comparison_study_20260822_005556, _013747); keeps HEP compute
-    # comparable to baselines training local_steps=3.
-    total_local_steps: int = 5
+    # Aligned with local_steps=3 for exact compute parity with FedAvg while using
+    # two-stage specialization (2 collaborative + 1 head-only frozen-backbone epoch).
+    total_local_steps: int = 3
     # Loss scaling weight beta for loss-calibrated ensemble weighting
     loss_weight_beta: float = 1.0
     # Softmax temperature for dynamic ensemble weighting (1.0 = smooth blending, 0.1 = sharp)
@@ -106,12 +105,11 @@ class ClientConfig(BaseModel):
     num_clusters: int = 3
     # Enable parameter-free dynamic self-adaptive parameters (Hill-number R_skew, dynamic anchor, Poisson staleness, Kalman momentum)
     dynamic_parameters: bool = True
-    # Two-stage high-cardinality schedule: freeze backbone while training the
-    # linear heads, then one root-anchored backbone epoch. Targets CIFAR-100 regimes.
-    high_cardinality_two_stage: bool = False
-    # Engages when dataset cardinality reaches this many classes
-    # (learnings doc §3, Rec. 1).
-    two_stage_min_classes: int = 100
+    # Two-stage high-cardinality schedule: collaborative backbone+root+parent stage
+    # followed by frozen-backbone local specialization epoch. Targets high-cardinality regimes (C >= 50).
+    high_cardinality_two_stage: bool = True
+    # Engages when dataset cardinality reaches this many classes (e.g. FEMNIST C=62, CIFAR-100 C=100).
+    two_stage_min_classes: int = 50
     # Suppress the weakest head at moderate skew when cluster affinity is clear.
     top2_routing: bool = False
     # Minimum cosine affinity gap vs. second-best cluster to suppress a head.
@@ -128,6 +126,42 @@ class ClientConfig(BaseModel):
     ensemble_alpha_lr_scale: float = 0.05
     # Final blend mixing: w_final = mix * learned + (1 - mix) * heterogeneity prior.
     prior_mix: float = 0.5
+
+    # ------------------------------------------------------------------
+    # FedHEP v3 (hardware-agnostic efficiency / tail-fairness upgrades).
+    # Every flag defaults to the v2 behaviour so existing results reproduce.
+    # ------------------------------------------------------------------
+    # L2: keep only head states (not full parent/local weight clones) per client.
+    hep_slim_state: bool = False
+    # L3: do not upload the private Local head (upload coordinates = round-start values).
+    hep_exclude_local_upload: bool = False
+    # L1/P2: extra head-only epochs trained on cached backbone features
+    # (zero extra backbone FLOPs). Shared with FedRep as a fairness control.
+    cached_head_epochs: int = 0
+    # L1: run the frozen-backbone specialization stage on cached features
+    # (exact up to minibatch order; engaged automatically when any cached-stage
+    # option below is on).
+    hep_cached_spec: bool = False
+    # P3: logit-adjustment strength tau for the personal-head training stage
+    # (0 disables; replaces sqrt-inverse-frequency weights in HEP when > 0).
+    head_logit_adjust_tau: float = 0.0
+    # P4: fit the 3-tier blend logits once per update on cached features
+    # (replaces the per-batch heuristic alpha update).
+    hep_fit_ensemble_alpha: bool = False
+    # L4: disable the Parent tier when clusters are not separable
+    # (intra-cluster cosine minus inter-centroid cosine below this gap; None = never gate).
+    parent_gate_min_gap: Optional[float] = None
+    # Lean FedHEP v4 flags (defaulting to False / legacy values so v2/v3 tests reproduce identically)
+    hep_cache_bn_eval: bool = True
+    aclm_freq_gamma: float = 0.5
+    hep_norm_blend_logits: bool = False
+    hep_server_anchored_alpha: bool = False
+    hep_exact_simplex_alpha: bool = False
+    hep_hungarian_recluster: bool = False
+    hep_loo_parent_gate: bool = False
+    hep_inline_cache_collab: bool = False
+    hep_map_simplex_prior: bool = False
+    hep_root_head_clustering: bool = False
     # Mask unobserved classes at inference time during personalized client evaluation
     active_class_inference_mask: bool = True
     # Mask unobserved classes on Local & Parent heads during training

@@ -1,0 +1,32 @@
+\begin{table}[t]
+\centering
+\caption{CIFAR-100 Byzantine Multi-Attack Robustness Matrix ($q \in [0.0, 0.4]$, Defended FedHEP v4).}
+\label{tab:cifar100_byzantine_v4}
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{llcccccc}
+\toprule
+\textbf{Attack} & \textbf{Method} & \textbf{q=0.0} & \textbf{q=0.1} & \textbf{q=0.2} & \textbf{q=0.3} & \textbf{q=0.4} & \textbf{$\Delta(0\to 0.3)$} \\
+\midrule
+Label Flipping & FedAvg & 38.57\% & 37.41\% & 35.26\% & 26.94\% & 17.10\% & -11.62pp \\
+Label Flipping & Multi-Krum & 24.75\% & 24.62\% & 24.86\% & 15.83\% & 12.94\% & -8.91pp \\
+Label Flipping & Ditto & 44.21\% & 43.84\% & 42.36\% & 40.75\% & 36.98\% & -3.46pp \\
+Label Flipping & Defended FedHEP v4 & 47.25\% & 45.76\% & 43.76\% & 35.12\% & 27.57\% & -12.13pp \\
+\midrule
+Sign Flipping & FedAvg & 38.57\% & 32.19\% & 18.60\% & 1.06\% & 1.06\% & -37.51pp \\
+Sign Flipping & Multi-Krum & 24.75\% & 24.06\% & 24.44\% & 22.78\% & 16.09\% & -1.97pp \\
+Sign Flipping & Ditto & 44.21\% & 41.05\% & 37.59\% & 21.35\% & 9.21\% & -22.86pp \\
+Sign Flipping & Defended FedHEP v4 & 47.25\% & 43.41\% & 39.39\% & 27.82\% & 9.86\% & -19.42pp \\
+\midrule
+Gradient Ascent & FedAvg & 38.57\% & 13.33\% & 1.06\% & 1.06\% & 1.06\% & -37.51pp \\
+Gradient Ascent & Multi-Krum & 24.75\% & 23.50\% & 23.78\% & 23.62\% & 16.06\% & -1.13pp \\
+Gradient Ascent & Ditto & 44.21\% & 28.89\% & 14.68\% & 2.56\% & 1.88\% & -41.65pp \\
+Gradient Ascent & Defended FedHEP v4 & 47.25\% & 43.20\% & 35.61\% & 17.90\% & 4.36\% & -29.35pp \\
+\midrule
+Gaussian Noise & FedAvg & 38.57\% & 13.73\% & 1.49\% & 1.16\% & 1.10\% & -37.40pp \\
+Gaussian Noise & Multi-Krum & 24.75\% & 26.15\% & 24.96\% & 22.51\% & 21.90\% & -2.24pp \\
+Gaussian Noise & Ditto & 44.21\% & 25.53\% & 15.19\% & 10.40\% & 7.85\% & -33.81pp \\
+Gaussian Noise & Defended FedHEP v4 & 47.25\% & 47.36\% & 45.20\% & 42.50\% & 29.98\% & -4.74pp \\
+\bottomrule
+\end{tabular}
+}
+\end{table}

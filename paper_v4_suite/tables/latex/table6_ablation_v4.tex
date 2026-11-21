@@ -1,0 +1,18 @@
+\begin{table}[t]
+\centering
+\caption{FedHEP v4 Ablation Study and Coalition Valuation on CIFAR-100 (Matched $N=15$, ResNet-9).}
+\label{tab:ablation_study_v4}
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Configuration} & \textbf{IID} & \textbf{Mild} & \textbf{Mod} & \textbf{Sev} & \textbf{Ext} & \textbf{B10 (Ext)} \\
+\midrule
+FedHEP v4 & 38.06\% & 42.92\% & 47.25\% & 58.65\% & 62.76\% & 49.26\% \\
+v4 w/o ACLM & 38.65\% & 42.33\% & 46.10\% & 57.71\% & 62.83\% & 49.56\% \\
+v4 w/o Parent & 38.29\% & 41.81\% & 45.10\% & 57.33\% & 62.86\% & 50.49\% \\
+v4 K=1 Coalition & 38.01\% & 42.81\% & 46.29\% & 58.41\% & 63.11\% & 50.49\% \\
+v4 K=3 Oracle & 38.76\% & 43.28\% & 46.46\% & 58.48\% & 63.02\% & 49.69\% \\
+\bottomrule
+\end{tabular}
+}
+\end{table}

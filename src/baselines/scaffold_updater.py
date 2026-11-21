@@ -56,7 +56,7 @@ class ScaffoldUpdater(PyTorchLocalUpdater):
             lr=current_lr,
             momentum=0.0,
             weight_decay=1e-4,
-            foreach=False,
+            foreach=self._use_foreach(),
         )
 
         num_classes = self.num_classes
@@ -64,14 +64,16 @@ class ScaffoldUpdater(PyTorchLocalUpdater):
         byz_type = getattr(state, "byzantine_type", "label_flip")
         total_steps = 0
 
-        # Precompute parameter references for zero overhead in mini-batch loop
+        # Precompute parameter slices and correction views once outside the mini-batch loop
         model_params = list(model.parameters())
-        param_slices = []
+        corr_slices = []
         offset = 0
         for p in model_params:
             n = p.numel()
-            param_slices.append((p, offset, n, p.shape))
+            corr_slices.append(correction[offset : offset + n].view(p.shape))
             offset += n
+
+        use_foreach = self._use_foreach() and hasattr(torch, "_foreach_add_")
 
         for epoch in range(config.local_steps):
             for images, labels in loader:
@@ -87,10 +89,21 @@ class ScaffoldUpdater(PyTorchLocalUpdater):
                 loss.backward()
 
                 # Apply SCAFFOLD gradient correction: g_corrected = g_i - c_i + c_server
-                for p, off, n, shape in param_slices:
-                    if p.grad is not None:
-                        p.grad.data.add_(correction[off : off + n].view(shape))
+                with torch.no_grad():
+                    grads = []
+                    corrs = []
+                    for p, c_sl in zip(model_params, corr_slices):
+                        if p.grad is not None:
+                            grads.append(p.grad)
+                            corrs.append(c_sl)
+                    if grads:
+                        if use_foreach:
+                            torch._foreach_add_(grads, corrs)
+                        else:
+                            for g, c_sl in zip(grads, corrs):
+                                g.add_(c_sl)
 
+                self._maybe_clip_grads(model)
                 optimizer.step()
                 total_steps += 1
 

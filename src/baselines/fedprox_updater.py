@@ -35,8 +35,9 @@ class FedProxUpdater(PyTorchLocalUpdater):
         model = self.global_model
         vector_to_model(state.weights.to(self.device), model)
 
-        # The received server model is the proximal anchor
-        w_anchor = torch.nn.utils.parameters_to_vector(model.parameters()).detach().clone()
+        # The received server model is the proximal anchor (per-parameter list avoids O(D) inner-loop concats)
+        w_anchor_params = [p.detach().clone() for p in model.parameters()]
+        model_params = list(model.parameters())
 
         model.train()
         optimizer = torch.optim.SGD(
@@ -45,7 +46,7 @@ class FedProxUpdater(PyTorchLocalUpdater):
             momentum=0.9,
             nesterov=True,
             weight_decay=1e-4,
-            foreach=False,
+            foreach=self._use_foreach(),
         )
 
         mu = float(getattr(config, "fedprox_mu", 0.01))
@@ -64,13 +65,11 @@ class FedProxUpdater(PyTorchLocalUpdater):
                 optimizer.zero_grad(set_to_none=True)
                 logits = model(images)
                 loss_ce = self.criterion(logits, labels)
+                loss_ce.backward()
 
-                # Proximal term: (mu / 2) * ||w - w_anchor||^2
-                w_curr = torch.nn.utils.parameters_to_vector(model.parameters())
-                loss_prox = 0.5 * mu * torch.sum((w_curr - w_anchor) ** 2)
-
-                loss = loss_ce + loss_prox
-                loss.backward()
+                # Proximal gradient: mu * (w - w_anchor), identical to backward of 0.5*mu*||w - w_anchor||^2
+                self._apply_proximal_grad(model_params, w_anchor_params, mu)
+                self._maybe_clip_grads(model)
                 optimizer.step()
 
         state.weights = model_to_vector(model).detach()

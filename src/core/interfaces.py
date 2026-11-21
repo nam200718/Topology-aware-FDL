@@ -27,6 +27,7 @@ class ClientState:
         # APFL and Ensemble metrics tracking
         self.apfl_alpha: float = 0.5
         self.ensemble_alpha: List[float] = [0.333, 0.333, 0.334]
+        self.head_logit_scales: Optional[List[float]] = None
         self.r_skew: float = 0.5
         self.head_losses: Dict[str, float] = {}
         self.head_steps: Dict[str, int] = {}
@@ -34,6 +35,9 @@ class ClientState:
         # FedALA persistent adaptive-aggregation state
         self.ala_weights: Optional[List[torch.Tensor]] = None
         self.ala_start_phase: bool = True
+
+        # Cached label statistics for zero-sync _update_hep
+        self._cached_label_stats: Optional[Tuple[float, torch.Tensor, torch.Tensor, Optional[torch.Tensor]]] = None
         
     def copy(self):
         new_state = ClientState(self.client_id, self.weights.clone())
@@ -58,12 +62,15 @@ class ClientState:
         new_state.active_mask = am.clone() if am is not None else None
         new_state.apfl_alpha = self.apfl_alpha
         new_state.ensemble_alpha = list(self.ensemble_alpha)
+        hls = getattr(self, "head_logit_scales", None)
+        new_state.head_logit_scales = list(hls) if hls is not None else None
         new_state.r_skew = self.r_skew
         new_state.head_losses = dict(self.head_losses)
         new_state.head_steps = dict(self.head_steps)
         if self.ala_weights is not None:
             new_state.ala_weights = [w.clone() for w in self.ala_weights]
         new_state.ala_start_phase = self.ala_start_phase
+        new_state._cached_label_stats = getattr(self, "_cached_label_stats", None)
         return new_state
 
 class Topology(ABC):

@@ -1,0 +1,3816 @@
+{
+  "out_root": "/content/fedhep_paper/outputs/paper_v4_suite",
+  "t1a_femnist": {
+    "paper": {
+      "FedAvg": {
+        "iid": {
+          "mean": 84.16,
+          "std": 0.08,
+          "bottom10": 80.25,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 84.5,
+          "std": 0.24,
+          "bottom10": 78.11,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 84.0,
+          "std": 0.36,
+          "bottom10": 75.2,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 81.86,
+          "std": 1.34,
+          "bottom10": 61.75,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 78.42,
+          "std": 1.91,
+          "bottom10": 45.31,
+          "n_seeds": 3
+        }
+      },
+      "FedProx": {
+        "iid": {
+          "mean": 84.59,
+          "std": 0.21,
+          "bottom10": 80.58,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 84.61,
+          "std": 0.04,
+          "bottom10": 77.53,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 83.94,
+          "std": 0.4,
+          "bottom10": 75.29,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 82.01,
+          "std": 1.63,
+          "bottom10": 61.47,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 78.12,
+          "std": 2.06,
+          "bottom10": 45.59,
+          "n_seeds": 3
+        }
+      },
+      "Multi-Krum": {
+        "iid": {
+          "mean": 81.68,
+          "std": 0.08,
+          "bottom10": 76.75,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 80.06,
+          "std": 0.27,
+          "bottom10": 73.32,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 77.9,
+          "std": 1.69,
+          "bottom10": 65.11,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.52,
+          "std": 6.03,
+          "bottom10": 29.89,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 44.47,
+          "std": 8.28,
+          "bottom10": 6.91,
+          "n_seeds": 3
+        }
+      },
+      "SCAFFOLD": {
+        "iid": {
+          "mean": 84.89,
+          "std": 0.04,
+          "bottom10": 80.5,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 84.96,
+          "std": 0.14,
+          "bottom10": 78.13,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 84.52,
+          "std": 0.64,
+          "bottom10": 76.57,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 80.38,
+          "std": 1.34,
+          "bottom10": 57.23,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 78.0,
+          "std": 1.92,
+          "bottom10": 49.8,
+          "n_seeds": 3
+        }
+      },
+      "FedRep": {
+        "iid": {
+          "mean": 81.43,
+          "std": 0.42,
+          "bottom10": 76.92,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 85.55,
+          "std": 0.4,
+          "bottom10": 79.51,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 87.25,
+          "std": 0.85,
+          "bottom10": 78.63,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 93.49,
+          "std": 0.76,
+          "bottom10": 85.37,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 94.4,
+          "std": 0.43,
+          "bottom10": 82.6,
+          "n_seeds": 3
+        }
+      },
+      "Ditto": {
+        "iid": {
+          "mean": 83.12,
+          "std": 0.41,
+          "bottom10": 78.33,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 86.81,
+          "std": 0.51,
+          "bottom10": 79.4,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 88.59,
+          "std": 1.23,
+          "bottom10": 81.39,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 94.6,
+          "std": 0.97,
+          "bottom10": 88.02,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 94.97,
+          "std": 0.8,
+          "bottom10": 82.96,
+          "n_seeds": 3
+        }
+      },
+      "FedHEP v4": {
+        "iid": {
+          "mean": 85.0,
+          "std": 0.06,
+          "bottom10": 80.58,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 86.27,
+          "std": 0.15,
+          "bottom10": 79.67,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 87.45,
+          "std": 0.38,
+          "bottom10": 79.91,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 93.34,
+          "std": 1.0,
+          "bottom10": 85.64,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 93.39,
+          "std": 0.9,
+          "bottom10": 82.11,
+          "n_seeds": 3
+        }
+      }
+    },
+    "closed": {
+      "FedAvg": {
+        "iid": {
+          "mean": 84.11,
+          "std": 0.11,
+          "bottom10": 80.25,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 84.82,
+          "std": 0.22,
+          "bottom10": 78.24,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 84.75,
+          "std": 0.23,
+          "bottom10": 75.91,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 87.18,
+          "std": 2.63,
+          "bottom10": 65.38,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 89.19,
+          "std": 0.69,
+          "bottom10": 70.43,
+          "n_seeds": 3
+        }
+      },
+      "FedProx": {
+        "iid": {
+          "mean": 84.49,
+          "std": 0.16,
+          "bottom10": 80.58,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 84.93,
+          "std": 0.07,
+          "bottom10": 77.64,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 84.67,
+          "std": 0.16,
+          "bottom10": 76.04,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 87.3,
+          "std": 2.71,
+          "bottom10": 65.38,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 88.97,
+          "std": 0.96,
+          "bottom10": 70.95,
+          "n_seeds": 3
+        }
+      },
+      "Multi-Krum": {
+        "iid": {
+          "mean": 81.63,
+          "std": 0.08,
+          "bottom10": 76.75,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 80.47,
+          "std": 0.46,
+          "bottom10": 73.32,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 79.02,
+          "std": 1.26,
+          "bottom10": 67.87,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 66.51,
+          "std": 8.91,
+          "bottom10": 38.37,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 60.23,
+          "std": 9.25,
+          "bottom10": 25.7,
+          "n_seeds": 3
+        }
+      },
+      "SCAFFOLD": {
+        "iid": {
+          "mean": 84.79,
+          "std": 0.09,
+          "bottom10": 80.5,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 85.21,
+          "std": 0.21,
+          "bottom10": 78.47,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 85.16,
+          "std": 0.47,
+          "bottom10": 77.25,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 86.29,
+          "std": 3.01,
+          "bottom10": 63.32,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 89.03,
+          "std": 0.29,
+          "bottom10": 74.57,
+          "n_seeds": 3
+        }
+      },
+      "FedRep": {
+        "iid": {
+          "mean": 81.43,
+          "std": 0.42,
+          "bottom10": 76.92,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 85.55,
+          "std": 0.4,
+          "bottom10": 79.51,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 87.25,
+          "std": 0.85,
+          "bottom10": 78.63,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 93.49,
+          "std": 0.76,
+          "bottom10": 85.37,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 94.4,
+          "std": 0.43,
+          "bottom10": 82.6,
+          "n_seeds": 3
+        }
+      },
+      "Ditto": {
+        "iid": {
+          "mean": 83.07,
+          "std": 0.44,
+          "bottom10": 78.25,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 86.79,
+          "std": 0.53,
+          "bottom10": 79.4,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 88.61,
+          "std": 1.29,
+          "bottom10": 81.69,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 94.57,
+          "std": 0.9,
+          "bottom10": 88.02,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 94.99,
+          "std": 0.79,
+          "bottom10": 83.0,
+          "n_seeds": 3
+        }
+      },
+      "FedHEP v4": {
+        "iid": {
+          "mean": 85.0,
+          "std": 0.06,
+          "bottom10": 80.58,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 86.27,
+          "std": 0.15,
+          "bottom10": 79.67,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 87.45,
+          "std": 0.38,
+          "bottom10": 79.91,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 93.34,
+          "std": 1.0,
+          "bottom10": 85.64,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 93.39,
+          "std": 0.9,
+          "bottom10": 82.11,
+          "n_seeds": 3
+        }
+      }
+    },
+    "open": {
+      "FedAvg": {
+        "iid": {
+          "mean": 84.16,
+          "std": 0.08,
+          "bottom10": 80.25,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 84.5,
+          "std": 0.24,
+          "bottom10": 78.11,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 84.0,
+          "std": 0.36,
+          "bottom10": 75.2,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 81.86,
+          "std": 1.34,
+          "bottom10": 61.75,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 78.42,
+          "std": 1.91,
+          "bottom10": 45.31,
+          "n_seeds": 3
+        }
+      },
+      "FedProx": {
+        "iid": {
+          "mean": 84.59,
+          "std": 0.21,
+          "bottom10": 80.58,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 84.61,
+          "std": 0.04,
+          "bottom10": 77.53,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 83.94,
+          "std": 0.4,
+          "bottom10": 75.29,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 82.01,
+          "std": 1.63,
+          "bottom10": 61.47,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 78.12,
+          "std": 2.06,
+          "bottom10": 45.59,
+          "n_seeds": 3
+        }
+      },
+      "Multi-Krum": {
+        "iid": {
+          "mean": 81.68,
+          "std": 0.08,
+          "bottom10": 76.75,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 80.06,
+          "std": 0.27,
+          "bottom10": 73.32,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 77.9,
+          "std": 1.69,
+          "bottom10": 65.11,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.52,
+          "std": 6.03,
+          "bottom10": 29.89,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 44.47,
+          "std": 8.28,
+          "bottom10": 6.91,
+          "n_seeds": 3
+        }
+      },
+      "SCAFFOLD": {
+        "iid": {
+          "mean": 84.89,
+          "std": 0.04,
+          "bottom10": 80.5,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 84.96,
+          "std": 0.14,
+          "bottom10": 78.13,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 84.52,
+          "std": 0.64,
+          "bottom10": 76.57,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 80.38,
+          "std": 1.34,
+          "bottom10": 57.23,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 78.0,
+          "std": 1.92,
+          "bottom10": 49.8,
+          "n_seeds": 3
+        }
+      },
+      "FedRep": {
+        "iid": {
+          "mean": 81.43,
+          "std": 0.42,
+          "bottom10": 76.92,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 85.55,
+          "std": 0.4,
+          "bottom10": 79.51,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 87.25,
+          "std": 0.85,
+          "bottom10": 78.63,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 93.49,
+          "std": 0.76,
+          "bottom10": 85.37,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 94.4,
+          "std": 0.43,
+          "bottom10": 82.6,
+          "n_seeds": 3
+        }
+      },
+      "Ditto": {
+        "iid": {
+          "mean": 83.12,
+          "std": 0.41,
+          "bottom10": 78.33,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 86.81,
+          "std": 0.51,
+          "bottom10": 79.4,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 88.59,
+          "std": 1.23,
+          "bottom10": 81.39,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 94.6,
+          "std": 0.97,
+          "bottom10": 88.02,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 94.97,
+          "std": 0.8,
+          "bottom10": 82.96,
+          "n_seeds": 3
+        }
+      },
+      "FedHEP v4": {
+        "iid": {
+          "mean": 85.07,
+          "std": 0.03,
+          "bottom10": 80.67,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 86.26,
+          "std": 0.15,
+          "bottom10": 79.56,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 87.39,
+          "std": 0.34,
+          "bottom10": 79.62,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 93.33,
+          "std": 1.02,
+          "bottom10": 85.18,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 93.38,
+          "std": 0.89,
+          "bottom10": 82.11,
+          "n_seeds": 3
+        }
+      }
+    }
+  },
+  "t1b_cifar100": {
+    "paper": {
+      "FedAvg": {
+        "iid": {
+          "mean": 38.1,
+          "std": 0.56,
+          "bottom10": 32.5,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 37.16,
+          "std": 0.46,
+          "bottom10": 29.94,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 37.12,
+          "std": 0.63,
+          "bottom10": 30.8,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 32.4,
+          "std": 0.77,
+          "bottom10": 21.44,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 29.42,
+          "std": 0.85,
+          "bottom10": 18.14,
+          "n_seeds": 3
+        }
+      },
+      "FedProx": {
+        "iid": {
+          "mean": 38.46,
+          "std": 0.97,
+          "bottom10": 32.75,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 38.11,
+          "std": 1.35,
+          "bottom10": 31.18,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 38.16,
+          "std": 1.22,
+          "bottom10": 32.83,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 33.33,
+          "std": 0.82,
+          "bottom10": 24.74,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 30.48,
+          "std": 1.25,
+          "bottom10": 17.18,
+          "n_seeds": 3
+        }
+      },
+      "Multi-Krum": {
+        "iid": {
+          "mean": 26.64,
+          "std": 0.27,
+          "bottom10": 22.58,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 24.54,
+          "std": 0.46,
+          "bottom10": 17.3,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 24.51,
+          "std": 0.25,
+          "bottom10": 18.39,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 18.43,
+          "std": 1.39,
+          "bottom10": 6.59,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 14.87,
+          "std": 1.34,
+          "bottom10": 2.03,
+          "n_seeds": 3
+        }
+      },
+      "SCAFFOLD": {
+        "iid": {
+          "mean": 36.72,
+          "std": 0.57,
+          "bottom10": 30.83,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 37.27,
+          "std": 0.43,
+          "bottom10": 29.74,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 37.63,
+          "std": 0.94,
+          "bottom10": 32.09,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 35.8,
+          "std": 0.58,
+          "bottom10": 25.11,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 33.21,
+          "std": 0.44,
+          "bottom10": 21.81,
+          "n_seeds": 3
+        }
+      },
+      "FedRep": {
+        "iid": {
+          "mean": 15.09,
+          "std": 0.5,
+          "bottom10": 11.92,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 23.65,
+          "std": 0.52,
+          "bottom10": 18.16,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 29.84,
+          "std": 0.24,
+          "bottom10": 23.27,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 47.32,
+          "std": 1.81,
+          "bottom10": 34.48,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 56.38,
+          "std": 0.28,
+          "bottom10": 41.2,
+          "n_seeds": 3
+        }
+      },
+      "Ditto": {
+        "iid": {
+          "mean": 29.24,
+          "std": 1.3,
+          "bottom10": 25.33,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 36.65,
+          "std": 0.64,
+          "bottom10": 29.59,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 41.43,
+          "std": 0.52,
+          "bottom10": 34.74,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 56.04,
+          "std": 0.59,
+          "bottom10": 43.28,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 61.89,
+          "std": 0.97,
+          "bottom10": 48.88,
+          "n_seeds": 3
+        }
+      },
+      "FedHEP v4": {
+        "iid": {
+          "mean": 38.06,
+          "std": 1.11,
+          "bottom10": 32.92,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 42.92,
+          "std": 0.91,
+          "bottom10": 35.71,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 47.25,
+          "std": 0.22,
+          "bottom10": 39.86,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.65,
+          "std": 1.44,
+          "bottom10": 46.66,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 62.76,
+          "std": 0.82,
+          "bottom10": 49.26,
+          "n_seeds": 3
+        }
+      }
+    },
+    "closed": {
+      "FedAvg": {
+        "iid": {
+          "mean": 38.06,
+          "std": 0.53,
+          "bottom10": 32.5,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 37.82,
+          "std": 0.44,
+          "bottom10": 31.18,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 39.27,
+          "std": 0.58,
+          "bottom10": 33.53,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 43.1,
+          "std": 0.92,
+          "bottom10": 30.25,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 46.41,
+          "std": 0.71,
+          "bottom10": 30.99,
+          "n_seeds": 3
+        }
+      },
+      "FedProx": {
+        "iid": {
+          "mean": 38.41,
+          "std": 0.99,
+          "bottom10": 32.75,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 38.81,
+          "std": 1.32,
+          "bottom10": 32.23,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 40.25,
+          "std": 1.15,
+          "bottom10": 34.22,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 43.72,
+          "std": 1.04,
+          "bottom10": 30.55,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 47.38,
+          "std": 0.76,
+          "bottom10": 31.75,
+          "n_seeds": 3
+        }
+      },
+      "Multi-Krum": {
+        "iid": {
+          "mean": 26.65,
+          "std": 0.27,
+          "bottom10": 22.58,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 25.08,
+          "std": 0.5,
+          "bottom10": 18.94,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 26.34,
+          "std": 0.16,
+          "bottom10": 20.19,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 25.78,
+          "std": 1.74,
+          "bottom10": 11.51,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 24.38,
+          "std": 2.25,
+          "bottom10": 8.69,
+          "n_seeds": 3
+        }
+      },
+      "SCAFFOLD": {
+        "iid": {
+          "mean": 36.7,
+          "std": 0.55,
+          "bottom10": 30.83,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 37.84,
+          "std": 0.46,
+          "bottom10": 30.53,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 39.41,
+          "std": 0.74,
+          "bottom10": 33.87,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 45.9,
+          "std": 0.2,
+          "bottom10": 31.78,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 51.88,
+          "std": 0.51,
+          "bottom10": 37.69,
+          "n_seeds": 3
+        }
+      },
+      "FedRep": {
+        "iid": {
+          "mean": 15.09,
+          "std": 0.5,
+          "bottom10": 11.92,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 23.65,
+          "std": 0.52,
+          "bottom10": 18.16,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 29.84,
+          "std": 0.24,
+          "bottom10": 23.27,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 47.32,
+          "std": 1.81,
+          "bottom10": 34.48,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 56.38,
+          "std": 0.28,
+          "bottom10": 41.2,
+          "n_seeds": 3
+        }
+      },
+      "Ditto": {
+        "iid": {
+          "mean": 29.23,
+          "std": 1.3,
+          "bottom10": 25.33,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 36.63,
+          "std": 0.65,
+          "bottom10": 29.59,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 41.45,
+          "std": 0.51,
+          "bottom10": 34.74,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 56.06,
+          "std": 0.58,
+          "bottom10": 43.28,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 61.89,
+          "std": 0.97,
+          "bottom10": 48.88,
+          "n_seeds": 3
+        }
+      },
+      "FedHEP v4": {
+        "iid": {
+          "mean": 38.06,
+          "std": 1.11,
+          "bottom10": 32.92,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 42.92,
+          "std": 0.91,
+          "bottom10": 35.71,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 47.25,
+          "std": 0.22,
+          "bottom10": 39.86,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.65,
+          "std": 1.44,
+          "bottom10": 46.66,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 62.76,
+          "std": 0.82,
+          "bottom10": 49.26,
+          "n_seeds": 3
+        }
+      }
+    },
+    "open": {
+      "FedAvg": {
+        "iid": {
+          "mean": 38.1,
+          "std": 0.56,
+          "bottom10": 32.5,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 37.16,
+          "std": 0.46,
+          "bottom10": 29.94,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 37.12,
+          "std": 0.63,
+          "bottom10": 30.8,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 32.4,
+          "std": 0.77,
+          "bottom10": 21.44,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 29.42,
+          "std": 0.85,
+          "bottom10": 18.14,
+          "n_seeds": 3
+        }
+      },
+      "FedProx": {
+        "iid": {
+          "mean": 38.46,
+          "std": 0.97,
+          "bottom10": 32.75,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 38.11,
+          "std": 1.35,
+          "bottom10": 31.18,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 38.16,
+          "std": 1.22,
+          "bottom10": 32.83,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 33.33,
+          "std": 0.82,
+          "bottom10": 24.74,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 30.48,
+          "std": 1.25,
+          "bottom10": 17.18,
+          "n_seeds": 3
+        }
+      },
+      "Multi-Krum": {
+        "iid": {
+          "mean": 26.64,
+          "std": 0.27,
+          "bottom10": 22.58,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 24.54,
+          "std": 0.46,
+          "bottom10": 17.3,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 24.51,
+          "std": 0.25,
+          "bottom10": 18.39,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 18.43,
+          "std": 1.39,
+          "bottom10": 6.59,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 14.87,
+          "std": 1.34,
+          "bottom10": 2.03,
+          "n_seeds": 3
+        }
+      },
+      "SCAFFOLD": {
+        "iid": {
+          "mean": 36.72,
+          "std": 0.57,
+          "bottom10": 30.83,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 37.27,
+          "std": 0.43,
+          "bottom10": 29.74,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 37.63,
+          "std": 0.94,
+          "bottom10": 32.09,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 35.8,
+          "std": 0.58,
+          "bottom10": 25.11,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 33.21,
+          "std": 0.44,
+          "bottom10": 21.81,
+          "n_seeds": 3
+        }
+      },
+      "FedRep": {
+        "iid": {
+          "mean": 15.09,
+          "std": 0.5,
+          "bottom10": 11.92,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 23.65,
+          "std": 0.52,
+          "bottom10": 18.16,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 29.84,
+          "std": 0.24,
+          "bottom10": 23.27,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 47.32,
+          "std": 1.81,
+          "bottom10": 34.48,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 56.38,
+          "std": 0.28,
+          "bottom10": 41.2,
+          "n_seeds": 3
+        }
+      },
+      "Ditto": {
+        "iid": {
+          "mean": 29.24,
+          "std": 1.3,
+          "bottom10": 25.33,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 36.65,
+          "std": 0.64,
+          "bottom10": 29.59,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 41.43,
+          "std": 0.52,
+          "bottom10": 34.74,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 56.04,
+          "std": 0.59,
+          "bottom10": 43.28,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 61.89,
+          "std": 0.97,
+          "bottom10": 48.88,
+          "n_seeds": 3
+        }
+      },
+      "FedHEP v4": {
+        "iid": {
+          "mean": 38.13,
+          "std": 1.07,
+          "bottom10": 32.92,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 42.59,
+          "std": 0.79,
+          "bottom10": 35.43,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 46.99,
+          "std": 0.33,
+          "bottom10": 39.75,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.62,
+          "std": 1.43,
+          "bottom10": 46.59,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 62.76,
+          "std": 0.84,
+          "bottom10": 49.32,
+          "n_seeds": 3
+        }
+      }
+    }
+  },
+  "t2_byzantine": {
+    "paper": {
+      "label_flip": {
+        "FedAvg": {
+          "0.0": {
+            "mean": 38.57,
+            "std": 0.46,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 37.41,
+            "std": 2.19,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 35.26,
+            "std": 2.22,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 26.94,
+            "std": 5.31,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 17.1,
+            "std": 7.69,
+            "n_seeds": 3
+          }
+        },
+        "Multi-Krum": {
+          "0.0": {
+            "mean": 24.75,
+            "std": 0.27,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 24.62,
+            "std": 1.4,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 24.86,
+            "std": 1.69,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 15.83,
+            "std": 9.91,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 12.94,
+            "std": 7.67,
+            "n_seeds": 3
+          }
+        },
+        "Ditto": {
+          "0.0": {
+            "mean": 44.21,
+            "std": 0.83,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 43.84,
+            "std": 1.51,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 42.36,
+            "std": 0.82,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 40.75,
+            "std": 1.39,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 36.98,
+            "std": 3.07,
+            "n_seeds": 3
+          }
+        },
+        "Defended FedHEP v4": {
+          "0.0": {
+            "mean": 47.25,
+            "std": 0.39,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 45.76,
+            "std": 1.1,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 43.76,
+            "std": 1.62,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 35.12,
+            "std": 3.54,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 27.57,
+            "std": 6.66,
+            "n_seeds": 3
+          }
+        }
+      },
+      "sign_flip": {
+        "FedAvg": {
+          "0.0": {
+            "mean": 38.57,
+            "std": 0.46,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 32.19,
+            "std": 5.62,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 18.6,
+            "std": 13.98,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 1.06,
+            "std": 0.08,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 1.06,
+            "std": 0.08,
+            "n_seeds": 3
+          }
+        },
+        "Multi-Krum": {
+          "0.0": {
+            "mean": 24.75,
+            "std": 0.27,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 24.06,
+            "std": 1.03,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 24.44,
+            "std": 0.52,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 22.78,
+            "std": 2.25,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 16.09,
+            "std": 10.37,
+            "n_seeds": 3
+          }
+        },
+        "Ditto": {
+          "0.0": {
+            "mean": 44.21,
+            "std": 0.83,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 41.05,
+            "std": 3.36,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 37.59,
+            "std": 3.68,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 21.35,
+            "std": 11.0,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 9.21,
+            "std": 8.54,
+            "n_seeds": 3
+          }
+        },
+        "Defended FedHEP v4": {
+          "0.0": {
+            "mean": 47.25,
+            "std": 0.39,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 43.41,
+            "std": 3.58,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 39.39,
+            "std": 4.26,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 27.82,
+            "std": 4.87,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 9.86,
+            "std": 6.44,
+            "n_seeds": 3
+          }
+        }
+      },
+      "gradient_ascent": {
+        "FedAvg": {
+          "0.0": {
+            "mean": 38.57,
+            "std": 0.46,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 13.33,
+            "std": 17.44,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 1.06,
+            "std": 0.08,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 1.06,
+            "std": 0.08,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 1.06,
+            "std": 0.08,
+            "n_seeds": 3
+          }
+        },
+        "Multi-Krum": {
+          "0.0": {
+            "mean": 24.75,
+            "std": 0.27,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 23.5,
+            "std": 1.34,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 23.78,
+            "std": 1.39,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 23.62,
+            "std": 1.93,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 16.06,
+            "std": 10.66,
+            "n_seeds": 3
+          }
+        },
+        "Ditto": {
+          "0.0": {
+            "mean": 44.21,
+            "std": 0.83,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 28.89,
+            "std": 16.25,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 14.68,
+            "std": 16.58,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 2.56,
+            "std": 0.59,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 1.88,
+            "std": 0.6,
+            "n_seeds": 3
+          }
+        },
+        "Defended FedHEP v4": {
+          "0.0": {
+            "mean": 47.25,
+            "std": 0.39,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 43.2,
+            "std": 3.57,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 35.61,
+            "std": 6.39,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 17.9,
+            "std": 4.44,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 4.36,
+            "std": 2.77,
+            "n_seeds": 3
+          }
+        }
+      },
+      "random_noise": {
+        "FedAvg": {
+          "0.0": {
+            "mean": 38.57,
+            "std": 0.46,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 13.73,
+            "std": 17.92,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 1.49,
+            "std": 0.56,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 1.16,
+            "std": 0.24,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 1.1,
+            "std": 0.08,
+            "n_seeds": 3
+          }
+        },
+        "Multi-Krum": {
+          "0.0": {
+            "mean": 24.75,
+            "std": 0.27,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 26.15,
+            "std": 0.53,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 24.96,
+            "std": 1.13,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 22.51,
+            "std": 2.18,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 21.9,
+            "std": 2.49,
+            "n_seeds": 3
+          }
+        },
+        "Ditto": {
+          "0.0": {
+            "mean": 44.21,
+            "std": 0.83,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 25.53,
+            "std": 13.15,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 15.19,
+            "std": 4.15,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 10.4,
+            "std": 1.6,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 7.85,
+            "std": 0.76,
+            "n_seeds": 3
+          }
+        },
+        "Defended FedHEP v4": {
+          "0.0": {
+            "mean": 47.25,
+            "std": 0.39,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 47.36,
+            "std": 0.81,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 45.2,
+            "std": 0.54,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 42.5,
+            "std": 1.81,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 29.98,
+            "std": 15.56,
+            "n_seeds": 3
+          }
+        }
+      }
+    },
+    "closed": {
+      "label_flip": {
+        "FedAvg": {
+          "0.0": {
+            "mean": 40.78,
+            "std": 0.56,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 39.42,
+            "std": 2.5,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 37.3,
+            "std": 2.55,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 29.0,
+            "std": 5.56,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 19.04,
+            "std": 7.69,
+            "n_seeds": 3
+          }
+        },
+        "Multi-Krum": {
+          "0.0": {
+            "mean": 26.46,
+            "std": 0.44,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 26.34,
+            "std": 1.46,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 26.47,
+            "std": 1.68,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 17.2,
+            "std": 10.52,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 14.27,
+            "std": 8.19,
+            "n_seeds": 3
+          }
+        },
+        "Ditto": {
+          "0.0": {
+            "mean": 44.21,
+            "std": 0.83,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 43.86,
+            "std": 1.5,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 42.36,
+            "std": 0.78,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 40.75,
+            "std": 1.35,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 36.98,
+            "std": 3.07,
+            "n_seeds": 3
+          }
+        },
+        "Defended FedHEP v4": {
+          "0.0": {
+            "mean": 47.25,
+            "std": 0.39,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 45.76,
+            "std": 1.1,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 43.76,
+            "std": 1.62,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 35.12,
+            "std": 3.54,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 27.57,
+            "std": 6.66,
+            "n_seeds": 3
+          }
+        }
+      },
+      "sign_flip": {
+        "FedAvg": {
+          "0.0": {
+            "mean": 40.78,
+            "std": 0.56,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 34.21,
+            "std": 5.98,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 19.81,
+            "std": 14.87,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 1.1,
+            "std": 0.06,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 1.1,
+            "std": 0.06,
+            "n_seeds": 3
+          }
+        },
+        "Multi-Krum": {
+          "0.0": {
+            "mean": 26.46,
+            "std": 0.44,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 25.83,
+            "std": 0.89,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 26.23,
+            "std": 0.41,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 24.32,
+            "std": 2.57,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 17.32,
+            "std": 11.19,
+            "n_seeds": 3
+          }
+        },
+        "Ditto": {
+          "0.0": {
+            "mean": 44.21,
+            "std": 0.83,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 41.02,
+            "std": 3.34,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 37.61,
+            "std": 3.64,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 21.35,
+            "std": 11.0,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 9.27,
+            "std": 8.48,
+            "n_seeds": 3
+          }
+        },
+        "Defended FedHEP v4": {
+          "0.0": {
+            "mean": 47.25,
+            "std": 0.39,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 43.41,
+            "std": 3.58,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 39.39,
+            "std": 4.26,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 27.82,
+            "std": 4.87,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 9.86,
+            "std": 6.44,
+            "n_seeds": 3
+          }
+        }
+      },
+      "gradient_ascent": {
+        "FedAvg": {
+          "0.0": {
+            "mean": 40.78,
+            "std": 0.56,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 14.18,
+            "std": 18.54,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 1.1,
+            "std": 0.06,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 1.1,
+            "std": 0.06,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 1.1,
+            "std": 0.06,
+            "n_seeds": 3
+          }
+        },
+        "Multi-Krum": {
+          "0.0": {
+            "mean": 26.46,
+            "std": 0.44,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 25.06,
+            "std": 1.34,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 25.62,
+            "std": 1.24,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 25.21,
+            "std": 2.13,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 17.24,
+            "std": 11.08,
+            "n_seeds": 3
+          }
+        },
+        "Ditto": {
+          "0.0": {
+            "mean": 44.21,
+            "std": 0.83,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 28.92,
+            "std": 16.23,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 14.76,
+            "std": 16.55,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 2.82,
+            "std": 0.46,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 2.14,
+            "std": 0.67,
+            "n_seeds": 3
+          }
+        },
+        "Defended FedHEP v4": {
+          "0.0": {
+            "mean": 47.25,
+            "std": 0.39,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 43.2,
+            "std": 3.57,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 35.61,
+            "std": 6.39,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 17.9,
+            "std": 4.44,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 4.36,
+            "std": 2.77,
+            "n_seeds": 3
+          }
+        }
+      },
+      "random_noise": {
+        "FedAvg": {
+          "0.0": {
+            "mean": 40.78,
+            "std": 0.56,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 14.72,
+            "std": 19.06,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 1.84,
+            "std": 0.55,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 1.34,
+            "std": 0.22,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 1.25,
+            "std": 0.11,
+            "n_seeds": 3
+          }
+        },
+        "Multi-Krum": {
+          "0.0": {
+            "mean": 26.46,
+            "std": 0.44,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 27.98,
+            "std": 0.36,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 26.95,
+            "std": 1.31,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 24.0,
+            "std": 2.4,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 23.59,
+            "std": 2.56,
+            "n_seeds": 3
+          }
+        },
+        "Ditto": {
+          "0.0": {
+            "mean": 44.21,
+            "std": 0.83,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 25.53,
+            "std": 13.15,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 15.2,
+            "std": 4.14,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 10.4,
+            "std": 1.6,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 7.87,
+            "std": 0.75,
+            "n_seeds": 3
+          }
+        },
+        "Defended FedHEP v4": {
+          "0.0": {
+            "mean": 47.25,
+            "std": 0.39,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 47.36,
+            "std": 0.81,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 45.2,
+            "std": 0.54,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 42.5,
+            "std": 1.81,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 29.98,
+            "std": 15.56,
+            "n_seeds": 3
+          }
+        }
+      }
+    },
+    "open": {
+      "label_flip": {
+        "FedAvg": {
+          "0.0": {
+            "mean": 38.57,
+            "std": 0.46,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 37.41,
+            "std": 2.19,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 35.26,
+            "std": 2.22,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 26.94,
+            "std": 5.31,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 17.1,
+            "std": 7.69,
+            "n_seeds": 3
+          }
+        },
+        "Multi-Krum": {
+          "0.0": {
+            "mean": 24.75,
+            "std": 0.27,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 24.62,
+            "std": 1.4,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 24.86,
+            "std": 1.69,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 15.83,
+            "std": 9.91,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 12.94,
+            "std": 7.67,
+            "n_seeds": 3
+          }
+        },
+        "Ditto": {
+          "0.0": {
+            "mean": 44.21,
+            "std": 0.83,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 43.84,
+            "std": 1.51,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 42.36,
+            "std": 0.82,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 40.75,
+            "std": 1.39,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 36.98,
+            "std": 3.07,
+            "n_seeds": 3
+          }
+        },
+        "Defended FedHEP v4": {
+          "0.0": {
+            "mean": 46.99,
+            "std": 0.36,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 45.39,
+            "std": 1.16,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 43.06,
+            "std": 2.09,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 34.4,
+            "std": 4.21,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 26.95,
+            "std": 6.85,
+            "n_seeds": 3
+          }
+        }
+      },
+      "sign_flip": {
+        "FedAvg": {
+          "0.0": {
+            "mean": 38.57,
+            "std": 0.46,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 32.19,
+            "std": 5.62,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 18.6,
+            "std": 13.98,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 1.06,
+            "std": 0.08,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 1.06,
+            "std": 0.08,
+            "n_seeds": 3
+          }
+        },
+        "Multi-Krum": {
+          "0.0": {
+            "mean": 24.75,
+            "std": 0.27,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 24.06,
+            "std": 1.03,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 24.44,
+            "std": 0.52,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 22.78,
+            "std": 2.25,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 16.09,
+            "std": 10.37,
+            "n_seeds": 3
+          }
+        },
+        "Ditto": {
+          "0.0": {
+            "mean": 44.21,
+            "std": 0.83,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 41.05,
+            "std": 3.36,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 37.59,
+            "std": 3.68,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 21.35,
+            "std": 11.0,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 9.21,
+            "std": 8.54,
+            "n_seeds": 3
+          }
+        },
+        "Defended FedHEP v4": {
+          "0.0": {
+            "mean": 46.99,
+            "std": 0.36,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 43.0,
+            "std": 3.58,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 38.28,
+            "std": 4.78,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 24.83,
+            "std": 6.99,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 6.59,
+            "std": 3.73,
+            "n_seeds": 3
+          }
+        }
+      },
+      "gradient_ascent": {
+        "FedAvg": {
+          "0.0": {
+            "mean": 38.57,
+            "std": 0.46,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 13.33,
+            "std": 17.44,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 1.06,
+            "std": 0.08,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 1.06,
+            "std": 0.08,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 1.06,
+            "std": 0.08,
+            "n_seeds": 3
+          }
+        },
+        "Multi-Krum": {
+          "0.0": {
+            "mean": 24.75,
+            "std": 0.27,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 23.5,
+            "std": 1.34,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 23.78,
+            "std": 1.39,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 23.62,
+            "std": 1.93,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 16.06,
+            "std": 10.66,
+            "n_seeds": 3
+          }
+        },
+        "Ditto": {
+          "0.0": {
+            "mean": 44.21,
+            "std": 0.83,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 28.89,
+            "std": 16.25,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 14.68,
+            "std": 16.58,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 2.56,
+            "std": 0.59,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 1.88,
+            "std": 0.6,
+            "n_seeds": 3
+          }
+        },
+        "Defended FedHEP v4": {
+          "0.0": {
+            "mean": 46.99,
+            "std": 0.36,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 42.89,
+            "std": 3.59,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 34.59,
+            "std": 7.3,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 14.72,
+            "std": 4.88,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 3.09,
+            "std": 1.83,
+            "n_seeds": 3
+          }
+        }
+      },
+      "random_noise": {
+        "FedAvg": {
+          "0.0": {
+            "mean": 38.57,
+            "std": 0.46,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 13.73,
+            "std": 17.92,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 1.49,
+            "std": 0.56,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 1.16,
+            "std": 0.24,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 1.1,
+            "std": 0.08,
+            "n_seeds": 3
+          }
+        },
+        "Multi-Krum": {
+          "0.0": {
+            "mean": 24.75,
+            "std": 0.27,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 26.15,
+            "std": 0.53,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 24.96,
+            "std": 1.13,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 22.51,
+            "std": 2.18,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 21.9,
+            "std": 2.49,
+            "n_seeds": 3
+          }
+        },
+        "Ditto": {
+          "0.0": {
+            "mean": 44.21,
+            "std": 0.83,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 25.53,
+            "std": 13.15,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 15.19,
+            "std": 4.15,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 10.4,
+            "std": 1.6,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 7.85,
+            "std": 0.76,
+            "n_seeds": 3
+          }
+        },
+        "Defended FedHEP v4": {
+          "0.0": {
+            "mean": 46.99,
+            "std": 0.36,
+            "n_seeds": 3
+          },
+          "0.1": {
+            "mean": 47.09,
+            "std": 0.79,
+            "n_seeds": 3
+          },
+          "0.2": {
+            "mean": 44.89,
+            "std": 0.52,
+            "n_seeds": 3
+          },
+          "0.3": {
+            "mean": 42.33,
+            "std": 1.8,
+            "n_seeds": 3
+          },
+          "0.4": {
+            "mean": 29.74,
+            "std": 15.45,
+            "n_seeds": 3
+          }
+        }
+      }
+    }
+  },
+  "t3_scale50": {
+    "closed": {
+      "moderate": {
+        "FedAvg": {
+          "mean": 35.84,
+          "std": 0.52,
+          "bottom10": 21.17,
+          "b10_std": 0.97,
+          "n_seeds": 3
+        },
+        "FedRep": {
+          "mean": 24.42,
+          "std": 0.69,
+          "bottom10": 9.06,
+          "b10_std": 0.95,
+          "n_seeds": 3
+        },
+        "Ditto": {
+          "mean": 30.59,
+          "std": 0.32,
+          "bottom10": 11.4,
+          "b10_std": 2.02,
+          "n_seeds": 3
+        },
+        "FedHEP v4": {
+          "mean": 42.51,
+          "std": 0.28,
+          "bottom10": 23.14,
+          "b10_std": 1.96,
+          "n_seeds": 3
+        }
+      },
+      "severe": {
+        "FedAvg": {
+          "mean": 30.63,
+          "std": 1.59,
+          "bottom10": 12.8,
+          "b10_std": 0.7,
+          "n_seeds": 3
+        },
+        "FedRep": {
+          "mean": 40.55,
+          "std": 1.15,
+          "bottom10": 17.19,
+          "b10_std": 0.94,
+          "n_seeds": 3
+        },
+        "Ditto": {
+          "mean": 36.28,
+          "std": 1.49,
+          "bottom10": 15.04,
+          "b10_std": 2.94,
+          "n_seeds": 3
+        },
+        "FedHEP v4": {
+          "mean": 50.81,
+          "std": 0.57,
+          "bottom10": 24.95,
+          "b10_std": 1.65,
+          "n_seeds": 3
+        }
+      }
+    },
+    "open": {
+      "moderate": {
+        "FedAvg": {
+          "mean": 31.23,
+          "std": 0.81,
+          "bottom10": 14.64,
+          "b10_std": 3.29,
+          "n_seeds": 3
+        },
+        "FedRep": {
+          "mean": 24.42,
+          "std": 0.69,
+          "bottom10": 9.06,
+          "b10_std": 0.95,
+          "n_seeds": 3
+        },
+        "Ditto": {
+          "mean": 30.59,
+          "std": 0.32,
+          "bottom10": 11.4,
+          "b10_std": 2.02,
+          "n_seeds": 3
+        },
+        "FedHEP v4": {
+          "mean": 41.48,
+          "std": 0.5,
+          "bottom10": 23.0,
+          "b10_std": 2.0,
+          "n_seeds": 3
+        }
+      },
+      "severe": {
+        "FedAvg": {
+          "mean": 16.44,
+          "std": 2.07,
+          "bottom10": 3.99,
+          "b10_std": 1.55,
+          "n_seeds": 3
+        },
+        "FedRep": {
+          "mean": 40.55,
+          "std": 1.15,
+          "bottom10": 17.19,
+          "b10_std": 0.94,
+          "n_seeds": 3
+        },
+        "Ditto": {
+          "mean": 36.28,
+          "std": 1.49,
+          "bottom10": 15.04,
+          "b10_std": 2.94,
+          "n_seeds": 3
+        },
+        "FedHEP v4": {
+          "mean": 47.24,
+          "std": 0.86,
+          "bottom10": 18.65,
+          "b10_std": 2.26,
+          "n_seeds": 3
+        }
+      }
+    }
+  },
+  "t4_edge": {
+    "hw_profile": {
+      "device": "cuda:0",
+      "gpu_name": "NVIDIA A100-SXM4-40GB",
+      "strict_fp32": true,
+      "b32": {
+        "resnet9": {
+          "FedAvg": {
+            "params_m": 1.67,
+            "measured_peak_vram_mb": 154.77,
+            "analytic_state_mb": 19.1,
+            "forward_ms": 1.84,
+            "backward_ms": 2.46,
+            "optimizer_ms": 0.2,
+            "latency_ms": 4.5,
+            "upload_mb": 6.37,
+            "download_mb": 6.37,
+            "payload_round_trip_mb": 12.74
+          },
+          "FedRep": {
+            "params_m": 1.67,
+            "measured_peak_vram_mb": 138.15,
+            "analytic_state_mb": 19.1,
+            "forward_ms": 1.78,
+            "backward_ms": 1.62,
+            "optimizer_ms": 0.33,
+            "latency_ms": 3.74,
+            "upload_mb": 6.27,
+            "download_mb": 6.27,
+            "payload_round_trip_mb": 12.54
+          },
+          "Ditto": {
+            "params_m": 3.34,
+            "measured_peak_vram_mb": 218.58,
+            "analytic_state_mb": 38.21,
+            "forward_ms": 5.35,
+            "backward_ms": 6.56,
+            "optimizer_ms": 0.8,
+            "latency_ms": 12.7,
+            "upload_mb": 6.37,
+            "download_mb": 6.37,
+            "payload_round_trip_mb": 12.74
+          },
+          "FedHEP v2": {
+            "params_m": 1.72,
+            "measured_peak_vram_mb": 138.77,
+            "analytic_state_mb": 19.69,
+            "forward_ms": 1.86,
+            "backward_ms": 1.81,
+            "optimizer_ms": 0.34,
+            "latency_ms": 4.01,
+            "upload_mb": 6.56,
+            "download_mb": 6.47,
+            "payload_round_trip_mb": 13.03
+          },
+          "FedHEP v4": {
+            "params_m": 1.72,
+            "measured_peak_vram_mb": 138.77,
+            "analytic_state_mb": 19.69,
+            "forward_ms": 1.88,
+            "backward_ms": 1.84,
+            "optimizer_ms": 0.35,
+            "latency_ms": 4.08,
+            "upload_mb": 6.47,
+            "download_mb": 6.47,
+            "payload_round_trip_mb": 12.94
+          }
+        },
+        "mobilenetv3": {
+          "FedAvg": {
+            "params_m": 1.62,
+            "measured_peak_vram_mb": 26.92,
+            "analytic_state_mb": 18.54,
+            "forward_ms": 8.44,
+            "backward_ms": 8.94,
+            "optimizer_ms": 1.26,
+            "latency_ms": 18.64,
+            "upload_mb": 6.18,
+            "download_mb": 6.18,
+            "payload_round_trip_mb": 12.36
+          },
+          "FedRep": {
+            "params_m": 1.62,
+            "measured_peak_vram_mb": 26.92,
+            "analytic_state_mb": 18.54,
+            "forward_ms": 7.98,
+            "backward_ms": 6.39,
+            "optimizer_ms": 0.95,
+            "latency_ms": 15.32,
+            "upload_mb": 3.54,
+            "download_mb": 3.54,
+            "payload_round_trip_mb": 7.08
+          },
+          "Ditto": {
+            "params_m": 3.24,
+            "measured_peak_vram_mb": 56.72,
+            "analytic_state_mb": 37.09,
+            "forward_ms": 25.86,
+            "backward_ms": 30.16,
+            "optimizer_ms": 2.71,
+            "latency_ms": 58.73,
+            "upload_mb": 6.18,
+            "download_mb": 6.18,
+            "payload_round_trip_mb": 12.36
+          },
+          "FedHEP v2": {
+            "params_m": 1.83,
+            "measured_peak_vram_mb": 29.3,
+            "analytic_state_mb": 20.89,
+            "forward_ms": 8.12,
+            "backward_ms": 6.29,
+            "optimizer_ms": 1.04,
+            "latency_ms": 15.45,
+            "upload_mb": 6.96,
+            "download_mb": 6.57,
+            "payload_round_trip_mb": 13.53
+          },
+          "FedHEP v4": {
+            "params_m": 1.83,
+            "measured_peak_vram_mb": 29.3,
+            "analytic_state_mb": 20.89,
+            "forward_ms": 8.35,
+            "backward_ms": 6.59,
+            "optimizer_ms": 1.11,
+            "latency_ms": 16.04,
+            "upload_mb": 6.57,
+            "download_mb": 6.57,
+            "payload_round_trip_mb": 13.14
+          }
+        }
+      },
+      "batch_scaling": {
+        "resnet9": {
+          "16": {
+            "FedAvg": {
+              "params_m": 1.67,
+              "measured_peak_vram_mb": 130.68,
+              "analytic_state_mb": 19.1,
+              "forward_ms": 1.86,
+              "backward_ms": 2.15,
+              "optimizer_ms": 0.32,
+              "latency_ms": 4.34,
+              "upload_mb": 6.37,
+              "download_mb": 6.37,
+              "payload_round_trip_mb": 12.74
+            },
+            "Ditto": {
+              "params_m": 3.34,
+              "measured_peak_vram_mb": 180.09,
+              "analytic_state_mb": 38.21,
+              "forward_ms": 5.44,
+              "backward_ms": 7.81,
+              "optimizer_ms": 0.81,
+              "latency_ms": 14.06,
+              "upload_mb": 6.37,
+              "download_mb": 6.37,
+              "payload_round_trip_mb": 12.74
+            },
+            "FedHEP v4": {
+              "params_m": 1.72,
+              "measured_peak_vram_mb": 131.29,
+              "analytic_state_mb": 19.69,
+              "forward_ms": 1.93,
+              "backward_ms": 1.79,
+              "optimizer_ms": 0.32,
+              "latency_ms": 4.04,
+              "upload_mb": 6.47,
+              "download_mb": 6.47,
+              "payload_round_trip_mb": 12.94
+            }
+          },
+          "32": {
+            "FedAvg": {
+              "params_m": 1.67,
+              "measured_peak_vram_mb": 154.77,
+              "analytic_state_mb": 19.1,
+              "forward_ms": 1.84,
+              "backward_ms": 2.46,
+              "optimizer_ms": 0.2,
+              "latency_ms": 4.5,
+              "upload_mb": 6.37,
+              "download_mb": 6.37,
+              "payload_round_trip_mb": 12.74
+            },
+            "Ditto": {
+              "params_m": 3.34,
+              "measured_peak_vram_mb": 218.58,
+              "analytic_state_mb": 38.21,
+              "forward_ms": 5.35,
+              "backward_ms": 6.56,
+              "optimizer_ms": 0.8,
+              "latency_ms": 12.7,
+              "upload_mb": 6.37,
+              "download_mb": 6.37,
+              "payload_round_trip_mb": 12.74
+            },
+            "FedHEP v4": {
+              "params_m": 1.72,
+              "measured_peak_vram_mb": 138.77,
+              "analytic_state_mb": 19.69,
+              "forward_ms": 1.88,
+              "backward_ms": 1.84,
+              "optimizer_ms": 0.35,
+              "latency_ms": 4.08,
+              "upload_mb": 6.47,
+              "download_mb": 6.47,
+              "payload_round_trip_mb": 12.94
+            }
+          },
+          "64": {
+            "FedAvg": {
+              "params_m": 1.67,
+              "measured_peak_vram_mb": 357.63,
+              "analytic_state_mb": 19.1,
+              "forward_ms": 3.01,
+              "backward_ms": 3.71,
+              "optimizer_ms": 0.12,
+              "latency_ms": 6.85,
+              "upload_mb": 6.37,
+              "download_mb": 6.37,
+              "payload_round_trip_mb": 12.74
+            },
+            "Ditto": {
+              "params_m": 3.34,
+              "measured_peak_vram_mb": 488.24,
+              "analytic_state_mb": 38.21,
+              "forward_ms": 5.8,
+              "backward_ms": 7.58,
+              "optimizer_ms": 0.2,
+              "latency_ms": 13.58,
+              "upload_mb": 6.37,
+              "download_mb": 6.37,
+              "payload_round_trip_mb": 12.74
+            },
+            "FedHEP v4": {
+              "params_m": 1.72,
+              "measured_peak_vram_mb": 358.03,
+              "analytic_state_mb": 19.69,
+              "forward_ms": 2.61,
+              "backward_ms": 2.27,
+              "optimizer_ms": 0.09,
+              "latency_ms": 4.97,
+              "upload_mb": 6.47,
+              "download_mb": 6.47,
+              "payload_round_trip_mb": 12.94
+            }
+          },
+          "128": {
+            "FedAvg": {
+              "params_m": 1.67,
+              "measured_peak_vram_mb": 424.15,
+              "analytic_state_mb": 19.1,
+              "forward_ms": 2.76,
+              "backward_ms": 5.01,
+              "optimizer_ms": 0.1,
+              "latency_ms": 7.87,
+              "upload_mb": 6.37,
+              "download_mb": 6.37,
+              "payload_round_trip_mb": 12.74
+            },
+            "Ditto": {
+              "params_m": 3.34,
+              "measured_peak_vram_mb": 679.71,
+              "analytic_state_mb": 38.21,
+              "forward_ms": 5.74,
+              "backward_ms": 10.93,
+              "optimizer_ms": 0.2,
+              "latency_ms": 16.87,
+              "upload_mb": 6.37,
+              "download_mb": 6.37,
+              "payload_round_trip_mb": 12.74
+            },
+            "FedHEP v4": {
+              "params_m": 1.72,
+              "measured_peak_vram_mb": 424.88,
+              "analytic_state_mb": 19.69,
+              "forward_ms": 2.78,
+              "backward_ms": 3.46,
+              "optimizer_ms": 0.08,
+              "latency_ms": 6.32,
+              "upload_mb": 6.47,
+              "download_mb": 6.47,
+              "payload_round_trip_mb": 12.94
+            }
+          }
+        },
+        "mobilenetv3": {
+          "16": {
+            "FedAvg": {
+              "params_m": 1.62,
+              "measured_peak_vram_mb": 24.91,
+              "analytic_state_mb": 18.54,
+              "forward_ms": 8.72,
+              "backward_ms": 8.76,
+              "optimizer_ms": 1.34,
+              "latency_ms": 18.83,
+              "upload_mb": 6.18,
+              "download_mb": 6.18,
+              "payload_round_trip_mb": 12.36
+            },
+            "Ditto": {
+              "params_m": 3.24,
+              "measured_peak_vram_mb": 49.74,
+              "analytic_state_mb": 37.09,
+              "forward_ms": 26.11,
+              "backward_ms": 29.29,
+              "optimizer_ms": 2.73,
+              "latency_ms": 58.12,
+              "upload_mb": 6.18,
+              "download_mb": 6.18,
+              "payload_round_trip_mb": 12.36
+            },
+            "FedHEP v4": {
+              "params_m": 1.83,
+              "measured_peak_vram_mb": 28.06,
+              "analytic_state_mb": 20.89,
+              "forward_ms": 8.26,
+              "backward_ms": 6.25,
+              "optimizer_ms": 1.05,
+              "latency_ms": 15.56,
+              "upload_mb": 6.57,
+              "download_mb": 6.57,
+              "payload_round_trip_mb": 13.14
+            }
+          },
+          "32": {
+            "FedAvg": {
+              "params_m": 1.62,
+              "measured_peak_vram_mb": 26.92,
+              "analytic_state_mb": 18.54,
+              "forward_ms": 8.44,
+              "backward_ms": 8.94,
+              "optimizer_ms": 1.26,
+              "latency_ms": 18.64,
+              "upload_mb": 6.18,
+              "download_mb": 6.18,
+              "payload_round_trip_mb": 12.36
+            },
+            "Ditto": {
+              "params_m": 3.24,
+              "measured_peak_vram_mb": 56.72,
+              "analytic_state_mb": 37.09,
+              "forward_ms": 25.86,
+              "backward_ms": 30.16,
+              "optimizer_ms": 2.71,
+              "latency_ms": 58.73,
+              "upload_mb": 6.18,
+              "download_mb": 6.18,
+              "payload_round_trip_mb": 12.36
+            },
+            "FedHEP v4": {
+              "params_m": 1.83,
+              "measured_peak_vram_mb": 29.3,
+              "analytic_state_mb": 20.89,
+              "forward_ms": 8.35,
+              "backward_ms": 6.59,
+              "optimizer_ms": 1.11,
+              "latency_ms": 16.04,
+              "upload_mb": 6.57,
+              "download_mb": 6.57,
+              "payload_round_trip_mb": 13.14
+            }
+          },
+          "64": {
+            "FedAvg": {
+              "params_m": 1.62,
+              "measured_peak_vram_mb": 37.27,
+              "analytic_state_mb": 18.54,
+              "forward_ms": 8.5,
+              "backward_ms": 8.91,
+              "optimizer_ms": 1.29,
+              "latency_ms": 18.71,
+              "upload_mb": 6.18,
+              "download_mb": 6.18,
+              "payload_round_trip_mb": 12.36
+            },
+            "Ditto": {
+              "params_m": 3.24,
+              "measured_peak_vram_mb": 78.99,
+              "analytic_state_mb": 37.09,
+              "forward_ms": 26.18,
+              "backward_ms": 30.42,
+              "optimizer_ms": 2.76,
+              "latency_ms": 59.36,
+              "upload_mb": 6.18,
+              "download_mb": 6.18,
+              "payload_round_trip_mb": 12.36
+            },
+            "FedHEP v4": {
+              "params_m": 1.83,
+              "measured_peak_vram_mb": 39.69,
+              "analytic_state_mb": 20.89,
+              "forward_ms": 8.26,
+              "backward_ms": 6.46,
+              "optimizer_ms": 1.08,
+              "latency_ms": 15.79,
+              "upload_mb": 6.57,
+              "download_mb": 6.57,
+              "payload_round_trip_mb": 13.14
+            }
+          },
+          "128": {
+            "FedAvg": {
+              "params_m": 1.62,
+              "measured_peak_vram_mb": 59.34,
+              "analytic_state_mb": 18.54,
+              "forward_ms": 8.64,
+              "backward_ms": 9.35,
+              "optimizer_ms": 1.28,
+              "latency_ms": 19.26,
+              "upload_mb": 6.18,
+              "download_mb": 6.18,
+              "payload_round_trip_mb": 12.36
+            },
+            "Ditto": {
+              "params_m": 3.24,
+              "measured_peak_vram_mb": 122.51,
+              "analytic_state_mb": 37.09,
+              "forward_ms": 26.43,
+              "backward_ms": 29.91,
+              "optimizer_ms": 2.72,
+              "latency_ms": 59.05,
+              "upload_mb": 6.18,
+              "download_mb": 6.18,
+              "payload_round_trip_mb": 12.36
+            },
+            "FedHEP v4": {
+              "params_m": 1.83,
+              "measured_peak_vram_mb": 61.83,
+              "analytic_state_mb": 20.89,
+              "forward_ms": 8.42,
+              "backward_ms": 6.57,
+              "optimizer_ms": 1.02,
+              "latency_ms": 16.01,
+              "upload_mb": 6.57,
+              "download_mb": 6.57,
+              "payload_round_trip_mb": 13.14
+            }
+          }
+        }
+      }
+    },
+    "mobilenet_accuracy": {
+      "paper": {
+        "moderate": {
+          "FedAvg": {
+            "mean": 11.35,
+            "std": 0.47,
+            "bottom10": 6.05,
+            "n_seeds": 3
+          },
+          "Ditto": {
+            "mean": 13.02,
+            "std": 0.29,
+            "bottom10": 8.26,
+            "n_seeds": 3
+          },
+          "FedHEP v4": {
+            "mean": 18.22,
+            "std": 1.17,
+            "bottom10": 12.12,
+            "n_seeds": 3
+          }
+        },
+        "extreme": {
+          "FedAvg": {
+            "mean": 9.75,
+            "std": 0.79,
+            "bottom10": 3.47,
+            "n_seeds": 3
+          },
+          "Ditto": {
+            "mean": 34.53,
+            "std": 0.82,
+            "bottom10": 22.61,
+            "n_seeds": 3
+          },
+          "FedHEP v4": {
+            "mean": 37.52,
+            "std": 0.96,
+            "bottom10": 26.48,
+            "n_seeds": 3
+          }
+        }
+      },
+      "closed": {
+        "moderate": {
+          "FedAvg": {
+            "mean": 12.52,
+            "std": 0.21,
+            "bottom10": 7.41,
+            "n_seeds": 3
+          },
+          "Ditto": {
+            "mean": 13.02,
+            "std": 0.29,
+            "bottom10": 8.26,
+            "n_seeds": 3
+          },
+          "FedHEP v4": {
+            "mean": 18.22,
+            "std": 1.17,
+            "bottom10": 12.12,
+            "n_seeds": 3
+          }
+        },
+        "extreme": {
+          "FedAvg": {
+            "mean": 20.65,
+            "std": 0.52,
+            "bottom10": 8.97,
+            "n_seeds": 3
+          },
+          "Ditto": {
+            "mean": 34.53,
+            "std": 0.82,
+            "bottom10": 22.61,
+            "n_seeds": 3
+          },
+          "FedHEP v4": {
+            "mean": 37.52,
+            "std": 0.96,
+            "bottom10": 26.48,
+            "n_seeds": 3
+          }
+        }
+      },
+      "open": {
+        "moderate": {
+          "FedAvg": {
+            "mean": 11.35,
+            "std": 0.47,
+            "bottom10": 6.05,
+            "n_seeds": 3
+          },
+          "Ditto": {
+            "mean": 13.02,
+            "std": 0.29,
+            "bottom10": 8.26,
+            "n_seeds": 3
+          },
+          "FedHEP v4": {
+            "mean": 18.13,
+            "std": 1.21,
+            "bottom10": 11.94,
+            "n_seeds": 3
+          }
+        },
+        "extreme": {
+          "FedAvg": {
+            "mean": 9.75,
+            "std": 0.79,
+            "bottom10": 3.47,
+            "n_seeds": 3
+          },
+          "Ditto": {
+            "mean": 34.53,
+            "std": 0.82,
+            "bottom10": 22.61,
+            "n_seeds": 3
+          },
+          "FedHEP v4": {
+            "mean": 37.5,
+            "std": 0.96,
+            "bottom10": 26.48,
+            "n_seeds": 3
+          }
+        }
+      }
+    }
+  },
+  "t5_ablation": {
+    "paper": {
+      "FedHEP v4": {
+        "iid": {
+          "mean": 38.06,
+          "std": 1.11,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 42.92,
+          "std": 0.91,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 47.25,
+          "std": 0.22,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.65,
+          "std": 1.44,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 62.76,
+          "std": 0.82,
+          "n_seeds": 3
+        },
+        "b10_extreme": 49.26
+      },
+      "v4 w/o ACLM": {
+        "iid": {
+          "mean": 38.65,
+          "std": 0.27,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 42.33,
+          "std": 0.32,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 46.1,
+          "std": 0.43,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 57.71,
+          "std": 1.73,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 62.83,
+          "std": 0.29,
+          "n_seeds": 3
+        },
+        "b10_extreme": 49.56
+      },
+      "v4 w/o Parent": {
+        "iid": {
+          "mean": 38.29,
+          "std": 1.35,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 41.81,
+          "std": 0.72,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 45.1,
+          "std": 0.12,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 57.33,
+          "std": 0.91,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 62.86,
+          "std": 0.43,
+          "n_seeds": 3
+        },
+        "b10_extreme": 50.49
+      },
+      "v4 K=1 Coalition": {
+        "iid": {
+          "mean": 38.01,
+          "std": 0.82,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 42.81,
+          "std": 0.39,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 46.29,
+          "std": 0.45,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.41,
+          "std": 1.32,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 63.11,
+          "std": 0.24,
+          "n_seeds": 3
+        },
+        "b10_extreme": 50.49
+      },
+      "v4 K=3 Oracle": {
+        "iid": {
+          "mean": 38.76,
+          "std": 0.76,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 43.28,
+          "std": 0.74,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 46.46,
+          "std": 0.53,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.48,
+          "std": 1.24,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 63.02,
+          "std": 0.17,
+          "n_seeds": 3
+        },
+        "b10_extreme": 49.69
+      }
+    },
+    "closed": {
+      "FedHEP v4": {
+        "iid": {
+          "mean": 38.06,
+          "std": 1.11,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 42.92,
+          "std": 0.91,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 47.25,
+          "std": 0.22,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.65,
+          "std": 1.44,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 62.76,
+          "std": 0.82,
+          "n_seeds": 3
+        },
+        "b10_extreme": 49.26
+      },
+      "v4 w/o ACLM": {
+        "iid": {
+          "mean": 38.61,
+          "std": 0.28,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 42.45,
+          "std": 0.21,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 46.15,
+          "std": 0.45,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 57.71,
+          "std": 1.73,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 62.83,
+          "std": 0.29,
+          "n_seeds": 3
+        },
+        "b10_extreme": 49.56
+      },
+      "v4 w/o Parent": {
+        "iid": {
+          "mean": 38.29,
+          "std": 1.35,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 41.81,
+          "std": 0.72,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 45.1,
+          "std": 0.12,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 57.33,
+          "std": 0.91,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 62.86,
+          "std": 0.43,
+          "n_seeds": 3
+        },
+        "b10_extreme": 50.49
+      },
+      "v4 K=1 Coalition": {
+        "iid": {
+          "mean": 38.01,
+          "std": 0.82,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 42.81,
+          "std": 0.39,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 46.29,
+          "std": 0.45,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.41,
+          "std": 1.32,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 63.11,
+          "std": 0.24,
+          "n_seeds": 3
+        },
+        "b10_extreme": 50.49
+      },
+      "v4 K=3 Oracle": {
+        "iid": {
+          "mean": 38.76,
+          "std": 0.76,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 43.28,
+          "std": 0.74,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 46.46,
+          "std": 0.53,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.48,
+          "std": 1.24,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 63.02,
+          "std": 0.17,
+          "n_seeds": 3
+        },
+        "b10_extreme": 49.69
+      }
+    },
+    "open": {
+      "FedHEP v4": {
+        "iid": {
+          "mean": 38.13,
+          "std": 1.07,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 42.59,
+          "std": 0.79,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 46.99,
+          "std": 0.33,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.62,
+          "std": 1.43,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 62.76,
+          "std": 0.84,
+          "n_seeds": 3
+        },
+        "b10_extreme": 49.32
+      },
+      "v4 w/o ACLM": {
+        "iid": {
+          "mean": 38.65,
+          "std": 0.27,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 42.33,
+          "std": 0.32,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 46.1,
+          "std": 0.43,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 57.71,
+          "std": 1.73,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 62.83,
+          "std": 0.29,
+          "n_seeds": 3
+        },
+        "b10_extreme": 49.56
+      },
+      "v4 w/o Parent": {
+        "iid": {
+          "mean": 38.36,
+          "std": 1.31,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 41.49,
+          "std": 0.66,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 44.88,
+          "std": 0.11,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 57.3,
+          "std": 0.94,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 62.84,
+          "std": 0.42,
+          "n_seeds": 3
+        },
+        "b10_extreme": 50.49
+      },
+      "v4 K=1 Coalition": {
+        "iid": {
+          "mean": 38.08,
+          "std": 0.8,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 42.5,
+          "std": 0.29,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 46.11,
+          "std": 0.53,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.36,
+          "std": 1.35,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 63.02,
+          "std": 0.29,
+          "n_seeds": 3
+        },
+        "b10_extreme": 50.55
+      },
+      "v4 K=3 Oracle": {
+        "iid": {
+          "mean": 38.81,
+          "std": 0.73,
+          "n_seeds": 3
+        },
+        "mild": {
+          "mean": 43.07,
+          "std": 0.59,
+          "n_seeds": 3
+        },
+        "moderate": {
+          "mean": 46.27,
+          "std": 0.46,
+          "n_seeds": 3
+        },
+        "severe": {
+          "mean": 58.45,
+          "std": 1.26,
+          "n_seeds": 3
+        },
+        "extreme": {
+          "mean": 63.01,
+          "std": 0.16,
+          "n_seeds": 3
+        },
+        "b10_extreme": 49.76
+      }
+    }
+  }
+}

@@ -38,6 +38,7 @@ class ScaffoldEngine(CentralizedEngine):
         updated_states: List[ClientState] = []
 
         for client_id in target_clients:
+            self._emit_heartbeat(round_num=round_num, client_id=client_id)
             state = self.clients_state[client_id].copy()
             # Explicitly propagate control variate across round copies
             state.control_variate = getattr(self.clients_state[client_id], "control_variate", None)
@@ -91,6 +92,8 @@ class ScaffoldEngine(CentralizedEngine):
             "test_loss": test_loss,
             "ensemble_test_accuracy": ens_acc,
             "ensemble_test_loss": ens_loss,
+            "open_test_accuracy": float(getattr(self, "_last_open_acc", ens_acc)),
+            "closed_test_accuracy": float(getattr(self, "_last_closed_acc", ens_acc)),
             "participating_clients": len(target_clients),
             "total_clients_targeted": len(target_clients),
             "evaluated": True,
@@ -101,6 +104,12 @@ class ScaffoldEngine(CentralizedEngine):
             accs = sorted(self._last_per_client_accuracy.values())
             k = max(1, int(np.ceil(0.1 * len(accs))))
             round_data["bottom10_fairness"] = float(np.mean(accs[:k]))
+            round_data["open_bottom10_fairness"] = self._summarize_bottom10(
+                getattr(self, "_last_per_client_open_accuracy", {})
+            )
+            round_data["closed_bottom10_fairness"] = self._summarize_bottom10(
+                getattr(self, "_last_per_client_closed_accuracy", {})
+            )
             round_data["per_client_accuracy"] = {
                 str(cid): round(a, 4) for cid, a in sorted(self._last_per_client_accuracy.items())
             }

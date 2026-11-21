@@ -1,0 +1,216 @@
+{
+  "config": {
+    "track": 2,
+    "tag": "t2_byz_label_flip_q40_s7",
+    "dataset": "cifar100",
+    "model_name": "resnet9",
+    "regime": "moderate",
+    "attack": "label_flip",
+    "byzantine_rate": 0.4,
+    "seed": 7,
+    "num_clients": 15,
+    "rounds": 30,
+    "local_steps": 3,
+    "batch_size": 32,
+    "local_lr": 0.05
+  },
+  "methods": {
+    "fedavg": {
+      "paper": {
+        "mean": 20.17,
+        "bottom10": 15.02
+      },
+      "open": {
+        "mean": 20.17,
+        "bottom10": 15.02
+      },
+      "closed": {
+        "mean": 22.03,
+        "bottom10": 16.59
+      },
+      "global_acc": 20.17,
+      "seconds": 268.06,
+      "rounds": 30,
+      "history": [
+        {
+          "round": 6,
+          "paper": 7.23,
+          "open": 7.23,
+          "closed": 8.1
+        },
+        {
+          "round": 12,
+          "paper": 11.87,
+          "open": 11.87,
+          "closed": 13.07
+        },
+        {
+          "round": 18,
+          "paper": 17.7,
+          "open": 17.7,
+          "closed": 19.3
+        },
+        {
+          "round": 24,
+          "paper": 19.63,
+          "open": 19.63,
+          "closed": 21.73
+        },
+        {
+          "round": 30,
+          "paper": 20.17,
+          "open": 20.17,
+          "closed": 22.03
+        }
+      ]
+    },
+    "multikrum": {
+      "paper": {
+        "mean": 20.1,
+        "bottom10": 15.1
+      },
+      "open": {
+        "mean": 20.1,
+        "bottom10": 15.1
+      },
+      "closed": {
+        "mean": 21.9,
+        "bottom10": 17.86
+      },
+      "global_acc": 20.1,
+      "seconds": 320.06,
+      "rounds": 30,
+      "history": [
+        {
+          "round": 6,
+          "paper": 9.53,
+          "open": 9.53,
+          "closed": 10.37
+        },
+        {
+          "round": 12,
+          "paper": 16.27,
+          "open": 16.27,
+          "closed": 17.43
+        },
+        {
+          "round": 18,
+          "paper": 23.37,
+          "open": 23.37,
+          "closed": 25.07
+        },
+        {
+          "round": 24,
+          "paper": 24.53,
+          "open": 24.53,
+          "closed": 26.23
+        },
+        {
+          "round": 30,
+          "paper": 20.1,
+          "open": 20.1,
+          "closed": 21.9
+        }
+      ]
+    },
+    "ditto": {
+      "paper": {
+        "mean": 38.73,
+        "bottom10": 30.0
+      },
+      "open": {
+        "mean": 38.73,
+        "bottom10": 30.0
+      },
+      "closed": {
+        "mean": 38.79,
+        "bottom10": 30.0
+      },
+      "global_acc": 18.93,
+      "seconds": 643.72,
+      "rounds": 30,
+      "history": [
+        {
+          "round": 6,
+          "paper": 20.38,
+          "open": 20.38,
+          "closed": 20.38
+        },
+        {
+          "round": 12,
+          "paper": 25.26,
+          "open": 25.26,
+          "closed": 25.26
+        },
+        {
+          "round": 18,
+          "paper": 31.38,
+          "open": 31.38,
+          "closed": 31.38
+        },
+        {
+          "round": 24,
+          "paper": 38.54,
+          "open": 38.54,
+          "closed": 38.6
+        },
+        {
+          "round": 30,
+          "paper": 38.73,
+          "open": 38.73,
+          "closed": 38.79
+        }
+      ]
+    },
+    "topo_v4_defended": {
+      "paper": {
+        "mean": 34.59,
+        "bottom10": 25.83
+      },
+      "open": {
+        "mean": 33.85,
+        "bottom10": 25.83
+      },
+      "closed": {
+        "mean": 34.59,
+        "bottom10": 25.83
+      },
+      "global_acc": 22.97,
+      "seconds": 405.97,
+      "rounds": 30,
+      "history": [
+        {
+          "round": 6,
+          "paper": 20.2,
+          "open": 20.07,
+          "closed": 20.2
+        },
+        {
+          "round": 12,
+          "paper": 27.67,
+          "open": 27.12,
+          "closed": 27.67
+        },
+        {
+          "round": 18,
+          "paper": 32.86,
+          "open": 32.3,
+          "closed": 32.86
+        },
+        {
+          "round": 24,
+          "paper": 35.39,
+          "open": 34.9,
+          "closed": 35.39
+        },
+        {
+          "round": 30,
+          "paper": 34.59,
+          "open": 33.85,
+          "closed": 34.59
+        }
+      ],
+      "isolated_clients": 0
+    }
+  }
+}

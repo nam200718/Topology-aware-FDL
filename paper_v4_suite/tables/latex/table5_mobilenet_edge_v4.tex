@@ -1,0 +1,22 @@
+\begin{table}[t]
+\centering
+\caption{Edge Runtime Profiling ($B=32$) and MobileNetV3-Small CIFAR-100 Accuracy (FedHEP v4).}
+\label{tab:mobilenet_edge_v4}
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Backbone} & \textbf{Method} & \textbf{Peak VRAM} & \textbf{Latency} & \textbf{Payload/Round} \\
+\midrule
+ResNet-9 & Ditto & 218.58 MB & 12.70 ms & 12.74 MB \\
+ResNet-9 & FedHEP v4 & 138.77 MB & 4.08 ms & 12.94 MB \\
+MobileNetV3-Small & Ditto & 56.72 MB & 58.73 ms & 12.36 MB \\
+MobileNetV3-Small & FedHEP v4 & 29.30 MB & 16.04 ms & 13.14 MB \\
+\midrule
+\textbf{Skew Regime} & \textbf{FedAvg} & \textbf{Ditto} & \multicolumn{2}{c}{\textbf{FedHEP v4}} \\
+\midrule
+Moderate ($\alpha=0.5$) & 11.35\% & 13.02\% & \multicolumn{2}{c}{18.22\%} \\
+Extreme ($\alpha=0.05$) & 9.75\% & 34.53\% & \multicolumn{2}{c}{37.52\%} \\
+\bottomrule
+\end{tabular}
+}
+\end{table}

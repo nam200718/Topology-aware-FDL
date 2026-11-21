@@ -180,6 +180,10 @@ class MobileNetV3Small(nn.Module):
         import torchvision.models as models
         base_mobilenet = models.mobilenet_v3_small(num_classes=num_classes)
         self.features = base_mobilenet.features
+        # Torchvision defaults ImageNet BN momentum=0.01 (300 epochs); align to PyTorch's 0.1 for 15-30 round FL
+        for m in self.features.modules():
+            if isinstance(m, nn.BatchNorm2d):
+                m.momentum = 0.1
         self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
         self.classifier = base_mobilenet.classifier
 
@@ -205,35 +209,30 @@ class MobileNetV3Small(nn.Module):
 class MultiHeadMobileNetV3Small(nn.Module):
     """
     Multi-Head MobileNetV3-Small for Hierarchical Ensemble Personalization (HEP).
-    Shares the depthwise-separable convolutional backbone (576-dim latent embeddings)
-    with three specialized classification heads (Root, Parent, Local).
+    Shares the depthwise-separable convolutional backbone and the 1024-dim bottleneck
+    projection (576 -> 1024 -> Hardswish -> Dropout) across three lightweight linear
+    classification heads (Root, Parent, Local), cutting parameter overhead from 3.01M to 1.73M.
     """
     def __init__(self, in_channels=3, num_classes=10):
         super(MultiHeadMobileNetV3Small, self).__init__()
         import torchvision.models as models
         base_mobilenet = models.mobilenet_v3_small(num_classes=num_classes)
         self.features = base_mobilenet.features
+        # Torchvision defaults ImageNet BN momentum=0.01 (300 epochs); align to PyTorch's 0.1 for 15-30 round FL
+        for m in self.features.modules():
+            if isinstance(m, nn.BatchNorm2d):
+                m.momentum = 0.1
         self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.bottleneck = nn.Sequential(
+            nn.Linear(576, 1024),
+            nn.Hardswish(inplace=True),
+            nn.Dropout(p=0.2, inplace=True),
+        )
         
-        # 3-tier specialized classification heads
-        self.classifier_root = nn.Sequential(
-            nn.Linear(576, 1024),
-            nn.Hardswish(inplace=True),
-            nn.Dropout(p=0.2, inplace=True),
-            nn.Linear(1024, num_classes)
-        )
-        self.classifier_parent = nn.Sequential(
-            nn.Linear(576, 1024),
-            nn.Hardswish(inplace=True),
-            nn.Dropout(p=0.2, inplace=True),
-            nn.Linear(1024, num_classes)
-        )
-        self.classifier_local = nn.Sequential(
-            nn.Linear(576, 1024),
-            nn.Hardswish(inplace=True),
-            nn.Dropout(p=0.2, inplace=True),
-            nn.Linear(1024, num_classes)
-        )
+        # 3-tier specialized linear classification heads over shared 1024-dim features
+        self.classifier_root = nn.Linear(1024, num_classes)
+        self.classifier_parent = nn.Linear(1024, num_classes)
+        self.classifier_local = nn.Linear(1024, num_classes)
 
     def extract_features(self, x):
         was_training = self.training
@@ -242,12 +241,14 @@ class MultiHeadMobileNetV3Small(nn.Module):
             try:
                 x = self.features(x)
                 x = self.avgpool(x)
-                return torch.flatten(x, 1)
+                x = torch.flatten(x, 1)
+                return self.bottleneck(x)
             finally:
                 self.train(was_training)
         x = self.features(x)
         x = self.avgpool(x)
-        return torch.flatten(x, 1)
+        x = torch.flatten(x, 1)
+        return self.bottleneck(x)
 
     # Head aliases so engine/updater paths can address tiers uniformly
     @property

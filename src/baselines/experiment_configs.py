@@ -53,6 +53,34 @@ FEMNIST_DEFAULTS = dict(
     test_subset=3000,
 )
 
+_TOPO_V4_BASE_PARAMS = {
+    "num_clusters": 3,
+    "cluster_method": "update_similarity",
+    "defense_mode": "none",
+    "total_local_steps": 3,
+    "ensemble_distillation": False,
+    "hep_slim_state": True,
+    "hep_exclude_local_upload": True,
+    "hep_cached_spec": True,
+    "hep_cache_bn_eval": False,
+    "cached_head_epochs": 0,
+    "head_logit_adjust_tau": 0.0,
+    "aclm_freq_gamma": 0.0,
+    "hep_norm_blend_logits": True,
+    "hep_server_anchored_alpha": True,
+    "hep_exact_simplex_alpha": True,
+    "hep_hungarian_recluster": True,
+    "hep_loo_parent_gate": True,
+    "hep_inline_cache_collab": True,
+    "hep_map_simplex_prior": True,
+    "hep_root_head_clustering": True,
+    "parent_gate_min_gap": 0.0,
+    "s_afr_enabled": True,
+    "s_afr_fade_tau": 0.0,
+    "cluster_momentum_beta": -1.0,
+}
+
+
 # ============================================================
 # TARGET METHODS: Exactly 5 Baselines + Proposed Topo
 # ============================================================
@@ -110,6 +138,108 @@ METHODS = [
         "pers": "none",
         "params": {"num_clusters": 3, "cluster_method": "update_similarity", "defense_mode": "none"},
         "description": "Topology-aware Hierarchical Ensemble Partitioning (FedHEP)",
+    },
+    {
+        "id": "topo_v3",
+        "label": "FedHEP v3",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            "num_clusters": 3,
+            "cluster_method": "update_similarity",
+            "defense_mode": "none",
+            "total_local_steps": 3,
+            "hep_slim_state": True,
+            "hep_exclude_local_upload": True,
+            "hep_cached_spec": True,
+            "cached_head_epochs": 4,
+            "head_logit_adjust_tau": 1.0,
+            "hep_fit_ensemble_alpha": True,
+            "parent_gate_min_gap": 0.05,
+        },
+        "description": "FedHEP v3: cached-feature head training, head-only client state, fitted blend, gated Parent tier",
+    },
+    {
+        "id": "topo_v4",
+        "label": "FedHEP v4",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": dict(_TOPO_V4_BASE_PARAMS),
+        "description": "Lean FedHEP v4: 1 structural param (K), zero magic numbers, bn_eval=False, unweighted ACLM, normalized server-anchored NLL simplex, Hungarian + LOO gate",
+    },
+    {
+        "id": "topo_v4_defended",
+        "label": "Defended FedHEP v4",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {**_TOPO_V4_BASE_PARAMS, "defense_mode": "soft_cosine"},
+        "description": "Defended Lean FedHEP v4 with Skew-Calibrated Soft Cosine Filtering (SCCF) and Trust Isolation",
+    },
+    {
+        "id": "topo_v4_no_aclm",
+        "label": "FedHEP v4 (w/o ACLM)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "active_class_loss_mask": False,
+            "active_class_inference_mask": False,
+        },
+        "description": "Ablation (v4): FedHEP v4 without Active-Class Logit Masking",
+    },
+    {
+        "id": "topo_v4_no_parent",
+        "label": "FedHEP v4 (w/o Parent Head)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "enable_parent_head": False,
+        },
+        "description": "Ablation (v4): 2-tier Bipartite FedHEP v4 (Root + Local, without Parent Head)",
+    },
+    {
+        "id": "topo_v4_k1",
+        "label": "FedHEP v4 (K=1 Grand Coalition)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "num_clusters": 1,
+            "hep_loo_parent_gate": False,
+            "parent_gate_min_gap": None,
+        },
+        "description": "Cluster Valuation (v4): Single grand coalition without peer sub-coalitions (K=1)",
+    },
+    {
+        "id": "topo_v4_oracle_k3",
+        "label": "FedHEP v4 (K=3 Oracle Bound)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "num_clusters": 3,
+            "cluster_method": "label_aware",
+        },
+        "description": "Cluster Valuation (v4): Theoretical Pareto upper bound via ground-truth label distribution clustering",
+    },
+    {
+        "id": "topo_legacy",
+        "label": "FedHEP (Legacy v1)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            "num_clusters": 3,
+            "cluster_method": "update_similarity",
+            "defense_mode": "none",
+            "total_local_steps": 5,
+            "high_cardinality_two_stage": False,
+            "ensemble_distillation": False,
+            "head_training_schedule": "piecewise",
+            "s_afr_enabled": False,
+            "dynamic_temperature": False,
+        },
+        "description": "Legacy FedHEP prior to latency & root-distillation upgrades",
     },
     {
         "id": "topo_defended",
@@ -177,6 +307,11 @@ BYZANTINE_METHODS = ["fedavg", "fedprox", "multikrum", "scaffold", "ditto", "fed
 # Targeted Ablation & Cluster Valuation subset
 ABLATION_METHODS = ["topo", "topo_no_aclm", "topo_no_parent", "topo_k1", "topo_oracle_k3"]
 
+# Paper-matched FedHEP v4 suite subsets (Tracks 1, 2, 5)
+PAPER_V4_PERSONALIZATION_METHODS = ["fedavg", "fedprox", "multikrum", "scaffold", "fedrep", "ditto", "topo_v4"]
+PAPER_V4_BYZANTINE_METHODS = ["fedavg", "multikrum", "ditto", "topo_v4_defended"]
+PAPER_V4_ABLATION_METHODS = ["topo_v4", "topo_v4_no_aclm", "topo_v4_no_parent", "topo_v4_k1", "topo_v4_oracle_k3"]
+
 # ============================================================
 # HETEROGENEITY REGIMES (5 Dirichlet concentration levels)
 # ============================================================
@@ -210,6 +345,16 @@ def get_method_meta(method_id: str) -> Dict[str, Any]:
         "fedhep": "topo",
         "fed_hep": "topo",
         "fed-hep": "topo",
+        "fedhep_v4": "topo_v4",
+        "fedhep-v4": "topo_v4",
+        "v4": "topo_v4",
+        "fedhep_v4_defended": "topo_v4_defended",
+        "fedhep-v4-defended": "topo_v4_defended",
+        "v4_defended": "topo_v4_defended",
+        "v4_no_aclm": "topo_v4_no_aclm",
+        "v4_no_parent": "topo_v4_no_parent",
+        "v4_k1": "topo_v4_k1",
+        "v4_oracle_k3": "topo_v4_oracle_k3",
         "fedhep_defended": "topo_defended",
         "fedhep-defended": "topo_defended",
         "fed_hep_defended": "topo_defended",
@@ -318,7 +463,16 @@ def create_personalization_config(
             if k in (
                 "fedprox_mu", "ditto_lambda", "krum_num_selected", "krum_num_byzantine",
                 "fedrep_head_epochs", "active_class_loss_mask", "active_class_inference_mask",
-                "enable_parent_head",
+                "enable_parent_head", "total_local_steps", "high_cardinality_two_stage",
+                "ensemble_distillation", "distillation_lambda", "head_training_schedule",
+                "s_afr_enabled", "dynamic_temperature", "binomial_anchor_min",
+                "hep_slim_state", "hep_exclude_local_upload", "cached_head_epochs",
+                "hep_cached_spec", "head_logit_adjust_tau", "hep_fit_ensemble_alpha",
+                "parent_gate_min_gap", "hep_cache_bn_eval", "aclm_freq_gamma",
+                "hep_norm_blend_logits", "hep_server_anchored_alpha", "hep_exact_simplex_alpha",
+                "hep_hungarian_recluster", "hep_loo_parent_gate", "hep_inline_cache_collab",
+                "hep_map_simplex_prior", "hep_root_head_clustering", "s_afr_fade_tau",
+                "cluster_momentum_beta",
             ):
                 client_kwargs[k] = v
 
@@ -397,7 +551,16 @@ def create_byzantine_config(
             if k in (
                 "fedprox_mu", "ditto_lambda", "krum_num_selected", "krum_num_byzantine",
                 "fedrep_head_epochs", "active_class_loss_mask", "active_class_inference_mask",
-                "enable_parent_head",
+                "enable_parent_head", "total_local_steps", "high_cardinality_two_stage",
+                "ensemble_distillation", "distillation_lambda", "head_training_schedule",
+                "s_afr_enabled", "dynamic_temperature", "binomial_anchor_min",
+                "hep_slim_state", "hep_exclude_local_upload", "cached_head_epochs",
+                "hep_cached_spec", "head_logit_adjust_tau", "hep_fit_ensemble_alpha",
+                "parent_gate_min_gap", "hep_cache_bn_eval", "aclm_freq_gamma",
+                "hep_norm_blend_logits", "hep_server_anchored_alpha", "hep_exact_simplex_alpha",
+                "hep_hungarian_recluster", "hep_loo_parent_gate", "hep_inline_cache_collab",
+                "hep_map_simplex_prior", "hep_root_head_clustering", "s_afr_fade_tau",
+                "cluster_momentum_beta",
             ):
                 client_kwargs[k] = v
 

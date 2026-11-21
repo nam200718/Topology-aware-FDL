@@ -193,3 +193,6 @@ paper/main.pdf
 *:Zone.Identifier*
 *Zone.Identifier*
 
+*.tar.gz
+paper_v4_suite/jobs/raw/
+.agents/

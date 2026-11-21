@@ -2,7 +2,7 @@ import json
 import os
 import numpy as np
 from abc import ABC, abstractmethod
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Tuple
 
 from src.config import SimulationConfig
 from src.core.interfaces import Topology, Aggregator, ClientState, MetricsCollector
@@ -13,6 +13,9 @@ from src.core.model import SimpleCNN, model_to_vector, vector_to_model
 import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
+
+_FAST_DATASET_CACHE: Dict[tuple, Tuple[Any, Any, int, int]] = {}
+
 
 class BaseEngine(ABC):
     def __init__(self, config: SimulationConfig, topology: Topology, aggregator: Aggregator, device="cpu"):
@@ -41,58 +44,75 @@ class BaseEngine(ABC):
             test_ds = TensorDataset(x_te, y_te)
             self.in_channels = 1
             self.num_classes = 10
-        elif dataset_name in ("femnist", "emnist"):
-            data_dir = getattr(self.config.env, "data_dir", "./data")
-            from src.data.dataset import get_femnist
-            print("Loading and preparing FEMNIST (62-class EMNIST) dataset...")
-            train_ds, test_ds = get_femnist(
-                data_dir=data_dir,
-                train_subset=getattr(self.config.env, "train_subset", None),
-                test_subset=getattr(self.config.env, "test_subset", None),
-                seed=getattr(self.config.env, "seed", 42)
-            )
-            self.in_channels = 1
-            self.num_classes = 62
-        elif dataset_name in ("cifar10", "cifar100"):
-            data_dir = getattr(self.config.env, "data_dir", "./data")
-            if dataset_name == "cifar100":
-                from src.data.dataset import get_cifar100
-                print("Loading and preparing CIFAR-100 dataset...")
-                train_ds, test_ds = get_cifar100(
-                    data_dir=data_dir,
-                    train_subset=getattr(self.config.env, "train_subset", None),
-                    test_subset=getattr(self.config.env, "test_subset", None),
-                    seed=getattr(self.config.env, "seed", 42)
-                )
-            else:
-                print("Loading and preparing CIFAR-10 dataset...")
-                from src.data.dataset import get_cifar10
-                train_ds, test_ds = get_cifar10(
-                    data_dir=data_dir,
-                    train_subset=getattr(self.config.env, "train_subset", None),
-                    test_subset=getattr(self.config.env, "test_subset", None),
-                    seed=getattr(self.config.env, "seed", 42)
-                )
-            self.in_channels = 3
-            self.num_classes = 100 if dataset_name == "cifar100" else 10
+
+            from src.data.dataset import FastDataset
+            self.train_dataset = FastDataset(train_ds, self.device)
+            self.test_dataset = FastDataset(test_ds, self.device)
         else:
             data_dir = getattr(self.config.env, "data_dir", "./data")
-            print("Loading and preparing MNIST dataset...")
-            train_ds, test_ds = get_mnist(
-                data_dir=data_dir,
-                train_subset=getattr(self.config.env, "train_subset", None),
-                test_subset=getattr(self.config.env, "test_subset", None),
-                seed=getattr(self.config.env, "seed", 42)
-            )
-            self.in_channels = 1
-            self.num_classes = 10
+            tr_sub = getattr(self.config.env, "train_subset", None)
+            te_sub = getattr(self.config.env, "test_subset", None)
+            ds_seed = getattr(self.config.env, "seed", 42)
+            canon_name = "femnist" if dataset_name in ("femnist", "emnist") else dataset_name
+            cache_key = (canon_name, os.path.abspath(data_dir), tr_sub, te_sub, ds_seed, str(self.device))
+            cached_entry = _FAST_DATASET_CACHE.get(cache_key)
+            if cached_entry is not None:
+                self.train_dataset, self.test_dataset, self.in_channels, self.num_classes = cached_entry
+            else:
+                if canon_name == "femnist":
+                    from src.data.dataset import get_femnist
+                    print("Loading and preparing FEMNIST (62-class EMNIST) dataset...")
+                    train_ds, test_ds = get_femnist(
+                        data_dir=data_dir,
+                        train_subset=tr_sub,
+                        test_subset=te_sub,
+                        seed=ds_seed,
+                    )
+                    self.in_channels = 1
+                    self.num_classes = 62
+                elif canon_name in ("cifar10", "cifar100"):
+                    if canon_name == "cifar100":
+                        from src.data.dataset import get_cifar100
+                        print("Loading and preparing CIFAR-100 dataset...")
+                        train_ds, test_ds = get_cifar100(
+                            data_dir=data_dir,
+                            train_subset=tr_sub,
+                            test_subset=te_sub,
+                            seed=ds_seed,
+                        )
+                    else:
+                        print("Loading and preparing CIFAR-10 dataset...")
+                        from src.data.dataset import get_cifar10
+                        train_ds, test_ds = get_cifar10(
+                            data_dir=data_dir,
+                            train_subset=tr_sub,
+                            test_subset=te_sub,
+                            seed=ds_seed,
+                        )
+                    self.in_channels = 3
+                    self.num_classes = 100 if canon_name == "cifar100" else 10
+                else:
+                    print("Loading and preparing MNIST dataset...")
+                    train_ds, test_ds = get_mnist(
+                        data_dir=data_dir,
+                        train_subset=tr_sub,
+                        test_subset=te_sub,
+                        seed=ds_seed,
+                    )
+                    self.in_channels = 1
+                    self.num_classes = 10
 
-        self.train_dataset: torch.utils.data.Dataset = train_ds
-        self.test_dataset: torch.utils.data.Dataset = test_ds
-
-        from src.data.dataset import FastDataset
-        self.train_dataset = FastDataset(self.train_dataset, self.device)
-        self.test_dataset = FastDataset(self.test_dataset, self.device)
+                from src.data.dataset import FastDataset
+                self.train_dataset = FastDataset(train_ds, self.device)
+                self.test_dataset = FastDataset(test_ds, self.device)
+                if len(_FAST_DATASET_CACHE) >= 4:
+                    _FAST_DATASET_CACHE.pop(next(iter(_FAST_DATASET_CACHE)))
+                _FAST_DATASET_CACHE[cache_key] = (
+                    self.train_dataset,
+                    self.test_dataset,
+                    self.in_channels,
+                    self.num_classes,
+                )
         
         non_iid_enabled = getattr(self.config.non_iid, "enabled", True)
         alpha = getattr(self.config.non_iid, "alpha", 0.5)
@@ -175,6 +195,8 @@ class BaseEngine(ABC):
             cid: ClientDataset(self.test_dataset, idxs)
             for cid, idxs in self.client_test_indices.items()
         }
+        self.client_active_masks: Dict[int, torch.Tensor] = {}
+        self._init_client_active_masks()
 
         self.clients_state = {}
         for client_id in range(self.config.clients.num_clients):
@@ -196,13 +218,233 @@ class BaseEngine(ABC):
         cosine_decay = 0.5 * (1.0 + math.cos(math.pi * (round_num - 1) / (num_rounds - 1)))
         return min_lr + (base_lr - min_lr) * cosine_decay
 
+    def _compute_active_mask_for_client(self, client_id: int) -> torch.Tensor:
+        """Compute boolean active-class mask over train partition for client_id (all-True fallback)."""
+        num_cls = int(getattr(self, "num_classes", 10))
+        mask = torch.zeros(num_cls, dtype=torch.bool, device=self.device)
+        ds = getattr(self, "client_train_datasets", {}).get(client_id) if isinstance(getattr(self, "client_train_datasets", None), dict) else (
+            self.client_train_datasets[client_id] if hasattr(self, "client_train_datasets") and client_id < len(self.client_train_datasets) else None
+        )
+        if ds is not None and len(ds) > 0:
+            labels_t = getattr(ds, "labels", None)
+            if labels_t is None:
+                from src.data.dataset import _get_labels
+                raw = _get_labels(ds)
+                if raw is not None:
+                    labels_t = torch.as_tensor(raw, dtype=torch.long)
+                else:
+                    try:
+                        labels_t = torch.as_tensor([ds[i][1] for i in range(len(ds))], dtype=torch.long)
+                    except Exception:
+                        labels_t = None
+            if labels_t is not None and len(labels_t) > 0:
+                if not isinstance(labels_t, torch.Tensor):
+                    labels_t = torch.as_tensor(labels_t, dtype=torch.long)
+                labels_t = labels_t.to(self.device).long()
+                valid = labels_t[(labels_t >= 0) & (labels_t < num_cls)]
+                if valid.numel() > 0:
+                    mask[valid] = True
+        if not mask.any():
+            mask.fill_(True)
+        return mask
+
+    def _init_client_active_masks(self):
+        masks = {}
+        for cid in range(self.config.clients.num_clients):
+            masks[cid] = self._compute_active_mask_for_client(cid)
+        self.client_active_masks = masks
+
+    def _get_client_active_mask(self, client_id: int) -> torch.Tensor:
+        cache = getattr(self, "client_active_masks", None)
+        if cache is None:
+            cache = self.client_active_masks = {}
+        if client_id not in cache:
+            cache[client_id] = self._compute_active_mask_for_client(client_id)
+        return cache[client_id]
+
+    @staticmethod
+    def _summarize_bottom10(per_client_dict: Dict[int, float]) -> float:
+        if not per_client_dict:
+            return 0.0
+        accs = sorted(per_client_dict.values())
+        k = max(1, int(np.ceil(0.1 * len(accs))))
+        return float(np.mean(accs[:k]))
+
+    def _emit_heartbeat(self, round_num: int, client_id: int = -1, status: str = "running", phase: str = ""):
+        hb_path = os.environ.get("FEDHEP_HEARTBEAT_FILE") or os.environ.get("HEP_HEARTBEAT_FILE")
+        if not hb_path:
+            return
+        try:
+            import time, tempfile
+            now = time.time()
+            force = status in ("starting", "round_completed", "finished")
+            last_ts = getattr(self, "_last_hb_ts", 0.0)
+            if not force and last_ts > 0.0 and (now - last_ts) < 5.0:
+                return
+            self._last_hb_ts = now
+            os.makedirs(os.path.dirname(os.path.abspath(hb_path)), exist_ok=True)
+            clients_cfg = getattr(self.config, "clients", None)
+            payload = {
+                "experiment_name": getattr(self.config, "experiment_name", "exp"),
+                "round": int(round_num),
+                "total_rounds": int(getattr(self.config, "num_rounds", 1)),
+                "client_id": int(client_id),
+                "num_clients": int(getattr(clients_cfg, "num_clients", 1)),
+                "status": phase or status,
+                "timestamp": now,
+            }
+            dir_name = os.path.dirname(os.path.abspath(hb_path))
+            try:
+                with tempfile.NamedTemporaryFile("w", dir=dir_name, delete=False, suffix=".tmp") as f:
+                    tmp_p = f.name
+                    json.dump(payload, f)
+                os.replace(tmp_p, hb_path)
+            except OSError:
+                with open(hb_path, "w") as f:
+                    json.dump(payload, f)
+        except Exception:
+            pass
+
+    def _checkpoint_path(self) -> str:
+        if hasattr(self.config, "ensure_output_dir"):
+            out_dir = self.config.ensure_output_dir()
+        else:
+            out_dir = os.path.join(self.config.env.output_dir, self.config.experiment_name)
+            os.makedirs(out_dir, exist_ok=True)
+        return os.path.join(out_dir, "round_checkpoint.pt")
+
+    def save_round_checkpoint(self, completed_round: int):
+        if os.environ.get("HEP_DISABLE_ROUND_CHECKPOINT", "0") == "1":
+            return
+        try:
+            import tempfile
+            ckpt_path = self._checkpoint_path()
+            dir_name = os.path.dirname(ckpt_path)
+            clients_dump = {}
+            for cid, st in self.clients_state.items():
+                clients_dump[cid] = {
+                    "weights": st.weights.detach().cpu(),
+                    "local_weights": st.local_weights.detach().cpu() if st.local_weights is not None else None,
+                    "parent_weights": st.parent_weights.detach().cpu() if st.parent_weights is not None else None,
+                    "parent_head_state": {k: v.detach().cpu() for k, v in st.parent_head_state.items()} if st.parent_head_state else None,
+                    "local_head_state": {k: v.detach().cpu() for k, v in st.local_head_state.items()} if st.local_head_state else None,
+                    "participation_count": getattr(st, "participation_count", 0),
+                    "is_confirmed_malicious": getattr(st, "is_confirmed_malicious", False),
+                    "ensemble_alpha": list(getattr(st, "ensemble_alpha", [0.333, 0.333, 0.334])),
+                    "r_skew": float(getattr(st, "r_skew", 0.5)),
+                    "head_losses": dict(getattr(st, "head_losses", {})),
+                    "active_mask": st.active_mask.detach().cpu() if getattr(st, "active_mask", None) is not None else None,
+                    "control_variate": st.control_variate.detach().cpu() if getattr(st, "control_variate", None) is not None else None,
+                }
+            hist = self.metrics.get_history() if hasattr(self.metrics, "get_history") else getattr(self.metrics, "history", [])
+            topo_obj = getattr(self, "topology", None)
+            state_dict = {
+                "completed_round": int(completed_round),
+                "num_rounds": int(self.config.num_rounds),
+                "server_weights": self.server_weights.detach().cpu(),
+                "clients_state": clients_dump,
+                "metrics_history": list(hist),
+                "client_to_head": dict(getattr(topo_obj, "client_to_head", {})),
+            }
+            if hasattr(self, "server_control_variate") and self.server_control_variate is not None:
+                state_dict["server_control_variate"] = self.server_control_variate.detach().cpu()
+            if hasattr(self, "cluster_heads_state"):
+                state_dict["cluster_heads_state"] = {
+                    hid: hs.weights.detach().cpu() for hid, hs in self.cluster_heads_state.items() if hs.weights is not None
+                }
+            if hasattr(self, "last_sampled_round"):
+                state_dict["last_sampled_round"] = dict(self.last_sampled_round)
+            if hasattr(self, "has_initial_clustered"):
+                state_dict["has_initial_clustered"] = bool(self.has_initial_clustered)
+            if hasattr(self, "all_client_deltas"):
+                state_dict["all_client_deltas"] = {
+                    cid: (d.detach().cpu() if isinstance(d, torch.Tensor) else torch.as_tensor(d).cpu())
+                    for cid, d in self.all_client_deltas.items()
+                }
+
+            with tempfile.NamedTemporaryFile("wb", dir=dir_name, delete=False, suffix=".tmp") as f:
+                tmp_p = f.name
+                torch.save(state_dict, f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_p, ckpt_path)
+        except Exception as e:
+            print(f"[warn] Could not save round checkpoint: {e}")
+
+    def load_round_checkpoint(self) -> int:
+        if os.environ.get("HEP_DISABLE_ROUND_CHECKPOINT", "0") == "1":
+            return 0
+        ckpt_path = self._checkpoint_path()
+        if not os.path.exists(ckpt_path):
+            return 0
+        try:
+            ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+            if ckpt.get("num_rounds") != self.config.num_rounds:
+                return 0
+            completed_round = int(ckpt.get("completed_round", 0))
+            if completed_round <= 0 or completed_round >= self.config.num_rounds:
+                return 0
+            self.server_weights = ckpt["server_weights"].to(self.device)
+            for cid, cd in ckpt.get("clients_state", {}).items():
+                cid_int = int(cid)
+                if cid_int in self.clients_state:
+                    st = self.clients_state[cid_int]
+                    st.weights = cd["weights"].to(self.device)
+                    if cd.get("local_weights") is not None:
+                        st.local_weights = cd["local_weights"].to(self.device)
+                    if cd.get("parent_weights") is not None:
+                        st.parent_weights = cd["parent_weights"].to(self.device)
+                    if cd.get("parent_head_state") is not None:
+                        st.parent_head_state = {k: v.to(self.device) for k, v in cd["parent_head_state"].items()}
+                    if cd.get("local_head_state") is not None:
+                        st.local_head_state = {k: v.to(self.device) for k, v in cd["local_head_state"].items()}
+                    st.participation_count = cd.get("participation_count", 0)
+                    st.is_confirmed_malicious = cd.get("is_confirmed_malicious", False)
+                    st.ensemble_alpha = cd.get("ensemble_alpha", [0.333, 0.333, 0.334])
+                    st.r_skew = cd.get("r_skew", 0.5)
+                    st.head_losses = cd.get("head_losses", {})
+                    if cd.get("active_mask") is not None:
+                        st.active_mask = cd["active_mask"]
+                    if cd.get("control_variate") is not None:
+                        st.control_variate = cd["control_variate"].to(self.device)
+            self.metrics.history = list(ckpt.get("metrics_history", []))
+            if ckpt.get("client_to_head") and hasattr(self.topology, "client_to_head"):
+                self.topology.client_to_head = {int(k): int(v) for k, v in ckpt["client_to_head"].items()}
+            if "cluster_heads_state" in ckpt and hasattr(self, "cluster_heads_state"):
+                for hid, w in ckpt["cluster_heads_state"].items():
+                    hid_int = int(hid)
+                    if hid_int in self.cluster_heads_state:
+                        self.cluster_heads_state[hid_int].weights = w.to(self.device)
+            if "last_sampled_round" in ckpt and hasattr(self, "last_sampled_round"):
+                self.last_sampled_round = {int(k): int(v) for k, v in ckpt["last_sampled_round"].items()}
+            if "has_initial_clustered" in ckpt and hasattr(self, "has_initial_clustered"):
+                self.has_initial_clustered = bool(ckpt["has_initial_clustered"])
+            if "all_client_deltas" in ckpt and hasattr(self, "all_client_deltas"):
+                self.all_client_deltas = {int(k): v.to(self.device) for k, v in ckpt["all_client_deltas"].items()}
+            print(f"⚡ [Resume] Restored mid-task checkpoint for '{self.config.experiment_name}' at Round {completed_round}/{self.config.num_rounds}")
+            return completed_round
+        except Exception as e:
+            print(f"[warn] Failed to load round checkpoint ({e}); starting from Round 1.")
+            return 0
+
     def run(self):
         print(f"Starting simulation: {self.config.experiment_name} | Topo: {self.config.topology.type}")
-        for round_num in range(1, self.config.num_rounds + 1):
+        start_round = self.load_round_checkpoint() + 1
+        self._emit_heartbeat(round_num=start_round - 1, status="starting")
+        for round_num in range(start_round, self.config.num_rounds + 1):
             self.run_round(round_num)
+            self.save_round_checkpoint(round_num)
+            self._emit_heartbeat(round_num=round_num, status="round_completed")
             print(f"Round {round_num}/{self.config.num_rounds} completed.")
 
         self.save_metrics()
+        self._emit_heartbeat(round_num=self.config.num_rounds, status="finished")
+        ckpt_path = self._checkpoint_path()
+        if os.path.exists(ckpt_path):
+            try:
+                os.remove(ckpt_path)
+            except OSError:
+                pass
 
     def should_evaluate(self, round_num: int) -> bool:
         """True on every eval_interval-th round and always on the final round."""
@@ -301,10 +543,17 @@ class BaseEngine(ABC):
         babu_heads = self._fedbabu_deployment_heads() if pers_method == "fedbabu" else {}
         criterion = torch.nn.CrossEntropyLoss(reduction='sum')
         total_correct = 0
+        total_closed_correct = 0
         total_samples = 0
         total_loss = 0.0
         per_client_stats = {}
+        per_client_open = {}
+        per_client_closed = {}
         self._last_per_client_accuracy = {}
+        self._last_per_client_open_accuracy = {}
+        self._last_per_client_closed_accuracy = {}
+        self._last_open_acc = 0.0
+        self._last_closed_acc = 0.0
         
         global_model = self.updater.global_model
         local_model = self.updater.local_model
@@ -331,7 +580,7 @@ class BaseEngine(ABC):
                     if idxs is None or len(idxs) == 0:
                         continue
 
-                    c_correct, c_total = 0, 0
+                    c_correct, c_closed_correct, c_total = 0, 0, 0
                     c_images = images_all[idxs]
                     c_labels = labels_all[idxs]
                     logits_global = logits_global_all[idxs]
@@ -354,13 +603,20 @@ class BaseEngine(ABC):
                     loss = criterion(logits_ensemble, c_labels)
                     total_loss += loss.item()
                     predicted = logits_ensemble.argmax(dim=1)
+                    c_mask = self._get_client_active_mask(client_id).to(logits_ensemble.device).unsqueeze(0)
+                    closed_pred = logits_ensemble.masked_fill(~c_mask, -1e4).argmax(dim=1)
                     hits = (predicted == c_labels).sum().item()
+                    hits_closed = (closed_pred == c_labels).sum().item()
                     total_samples += c_labels.size(0)
                     total_correct += hits
+                    total_closed_correct += hits_closed
                     c_correct += hits
+                    c_closed_correct += hits_closed
                     c_total += c_labels.size(0)
                     if c_total > 0:
                         per_client_stats[client_id] = (c_correct / c_total) * 100.0
+                        per_client_open[client_id] = per_client_stats[client_id]
+                        per_client_closed[client_id] = (c_closed_correct / c_total) * 100.0
         else:
             from src.data.dataset import get_fast_dataloader
             for client_id in range(self.config.clients.num_clients):
@@ -370,7 +626,8 @@ class BaseEngine(ABC):
                 client_test_ds = self.client_test_datasets[client_id]
                 if len(client_test_ds) == 0:
                     continue
-                c_correct, c_total = 0, 0
+                c_correct, c_closed_correct, c_total = 0, 0, 0
+                c_mask = self._get_client_active_mask(client_id).to(self.device).unsqueeze(0)
                 test_loader = get_fast_dataloader(client_test_ds, batch_size=min(len(client_test_ds), 1024), shuffle=False)
                 with torch.no_grad():
                     for images, labels in test_loader:
@@ -394,19 +651,29 @@ class BaseEngine(ABC):
                         loss = criterion(logits_ensemble, labels)
                         total_loss += loss.item()
                         predicted = logits_ensemble.argmax(dim=1)
+                        closed_pred = logits_ensemble.masked_fill(~c_mask, -1e4).argmax(dim=1)
                         hits = (predicted == labels).sum().item()
+                        hits_closed = (closed_pred == labels).sum().item()
                         total_samples += labels.size(0)
                         total_correct += hits
+                        total_closed_correct += hits_closed
                         c_correct += hits
+                        c_closed_correct += hits_closed
                         c_total += labels.size(0)
                 if c_total > 0:
                     per_client_stats[client_id] = (c_correct / c_total) * 100.0
+                    per_client_open[client_id] = per_client_stats[client_id]
+                    per_client_closed[client_id] = (c_closed_correct / c_total) * 100.0
 
         if total_samples == 0:
             return 0.0, 0.0
 
         self._last_per_client_accuracy = per_client_stats
+        self._last_per_client_open_accuracy = per_client_open
+        self._last_per_client_closed_accuracy = per_client_closed
         acc = 100 * total_correct / total_samples
+        self._last_open_acc = float(acc)
+        self._last_closed_acc = float(100.0 * total_closed_correct / total_samples)
         avg_loss = total_loss / total_samples
         return acc, avg_loss
 

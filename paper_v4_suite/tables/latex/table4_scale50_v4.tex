@@ -1,0 +1,18 @@
+\begin{table}[t]
+\centering
+\caption{50-Client Scalability with Partial Participation ($C_p=0.20, R=40$, Closed-Set / Open-Set).}
+\label{tab:scale50_v4}
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Regime} & \textbf{FedAvg} & \textbf{FedRep} & \textbf{Ditto} & \textbf{FedHEP v4} \\
+\midrule
+Moderate ($\alpha=0.5$) & 35.84\% & 24.42\% & 30.59\% & 42.51\% \\
+\quad \textit{Bottom 10\%} & 21.17\% & 9.06\% & 11.40\% & 23.14\% \\
+\midrule
+Severe ($\alpha=0.1$) & 30.63\% & 40.55\% & 36.28\% & 50.81\% \\
+\quad \textit{Bottom 10\%} & 12.80\% & 17.19\% & 15.04\% & 24.95\% \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
