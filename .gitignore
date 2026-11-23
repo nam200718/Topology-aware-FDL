@@ -196,3 +196,11 @@ paper/main.pdf
 *.tar.gz
 paper_v4_suite/jobs/raw/
 .agents/
+rebuttal_submitted/
+tests/test_rebuttal_submitted.py
+Overall Assessment.txt
+FEDHEP_V4_RESULTS_AND_CHANGELOG.html
+FEDHEP_V4_RESULTS_AND_CHANGELOG.md
+paper_v4_suite/tables/FEDHEP_V4_RESULTS_AND_CHANGELOG.html
+paper_v4_suite/tables/FEDHEP_V4_RESULTS_AND_CHANGELOG.md
+SERVER_ADMIN_JOB_SPEC.md
