@@ -118,6 +118,8 @@ class HierarchicalEnsembleEngine(BaseEngine):
         self.all_root_head_deltas = {}
         self._root_head_ranges = None
         self._last_per_client_accuracy = {}
+        self._cluster_churn_history = []
+        self._loo_gate_history = []
 
     def _extract_root_head_vector(self, flat_weights: torch.Tensor) -> torch.Tensor:
         """Extract flat vector slice of fc2_root / classifier_root (cached ranges)."""
@@ -294,12 +296,12 @@ class HierarchicalEnsembleEngine(BaseEngine):
 
                 obs = sorted(self.all_root_head_deltas.keys())
                 mat = np.stack([self.all_root_head_deltas[c].numpy() for c in obs], axis=0)
-                old_to_head = {}
-                if round_num > 1 and getattr(self.config.clients, "hep_hungarian_recluster", False):
+                prev_to_head = {}
+                if round_num > 1:
                     try:
-                        old_to_head = {cid: self.topology.get_neighbors(cid)[0] for cid in range(num_total)}
+                        prev_to_head = {cid: self.topology.get_neighbors(cid)[0] for cid in range(num_total)}
                     except Exception:
-                        old_to_head = {}
+                        prev_to_head = {}
 
                 row_norms = np.linalg.norm(mat, axis=1, keepdims=True)
                 if np.any(row_norms <= 1e-12):
@@ -315,8 +317,14 @@ class HierarchicalEnsembleEngine(BaseEngine):
                     if hasattr(self.topology, "client_to_head"):
                         for cid_obs, lbl in zip(obs, raw_labels):
                             self.topology.client_to_head[cid_obs] = -2 - int(lbl)
-                        if old_to_head:
-                            self._align_cluster_ids_hungarian(old_to_head, obs)
+                        if prev_to_head and getattr(self.config.clients, "hep_hungarian_recluster", False):
+                            self._align_cluster_ids_hungarian(prev_to_head, obs)
+                        if prev_to_head:
+                            churn = sum(
+                                1 for cid_obs in obs
+                                if prev_to_head.get(cid_obs) != self.topology.client_to_head.get(cid_obs)
+                            ) / float(max(1, len(obs)))
+                            self._cluster_churn_history.append(churn)
                     self.has_initial_clustered = True
                     print(
                         f"[Round {round_num}] Root-head Agglomerative Clustering updated "
@@ -378,12 +386,12 @@ class HierarchicalEnsembleEngine(BaseEngine):
                     should_recluster = True
 
             if should_recluster:
-                old_to_head = {}
-                if not is_initial_trigger and getattr(self.config.clients, "hep_hungarian_recluster", False):
+                prev_to_head = {}
+                if not is_initial_trigger:
                     try:
-                        old_to_head = {cid: self.topology.get_neighbors(cid)[0] for cid in range(num_total)}
+                        prev_to_head = {cid: self.topology.get_neighbors(cid)[0] for cid in range(num_total)}
                     except Exception:
-                        old_to_head = {}
+                        prev_to_head = {}
 
                 # Under partial participation, cluster over all clients observed so far via EMA deltas
                 cluster_deltas_pool = self.all_client_deltas if len(self.all_client_deltas) > len(current_deltas) else current_deltas
@@ -393,8 +401,15 @@ class HierarchicalEnsembleEngine(BaseEngine):
                     seed=self.config.env.seed + round_num
                 )
 
-                if old_to_head and hasattr(self.topology, "client_to_head"):
-                    self._align_cluster_ids_hungarian(old_to_head, list(cluster_deltas_pool.keys()))
+                if prev_to_head and hasattr(self.topology, "client_to_head"):
+                    obs_keys = list(cluster_deltas_pool.keys())
+                    if getattr(self.config.clients, "hep_hungarian_recluster", False):
+                        self._align_cluster_ids_hungarian(prev_to_head, obs_keys)
+                    churn = sum(
+                        1 for cid_obs in obs_keys
+                        if prev_to_head.get(cid_obs) != self.topology.client_to_head.get(cid_obs)
+                    ) / float(max(1, len(obs_keys)))
+                    self._cluster_churn_history.append(churn)
 
                 if is_initial_trigger:
                     print(f"[Round {round_num}] Triggered Initial Update-Similarity Clustering. Resetting cluster heads to global model.")
@@ -470,6 +485,8 @@ class HierarchicalEnsembleEngine(BaseEngine):
             if all_root_contributions:
                 self.server_weights = self._aggregate_states_robustly(all_root_contributions, root_reference)
 
+        self._loo_gate_history.append(bool(getattr(self.config.clients, "enable_parent_head", True)))
+
         # Metrics (skipped rounds log a lightweight row; final round always evaluated)
         if not self.should_evaluate(round_num):
             self.metrics.log_round({
@@ -489,7 +506,24 @@ class HierarchicalEnsembleEngine(BaseEngine):
             "participating_clients": len(participants),
             "total_clients_targeted": num_total,
             "evaluated": True,
+            "cluster_churn_mean": (
+                float(np.mean(self._cluster_churn_history)) if self._cluster_churn_history else 0.0
+            ),
+            "num_recluster_events": int(len(self._cluster_churn_history)),
+            "cluster_churn_per_round": (
+                float(np.sum(self._cluster_churn_history)) / float(max(1, round_num))
+                if self._cluster_churn_history else 0.0
+            ),
+            "loo_parent_active_rate": (
+                float(np.mean(self._loo_gate_history)) if self._loo_gate_history else 1.0
+            ),
         }
+        alphas = [
+            st.ensemble_alpha for st in self.clients_state.values()
+            if getattr(st, "ensemble_alpha", None) is not None and len(st.ensemble_alpha) == 3
+        ]
+        if alphas:
+            round_data["mean_simplex_alpha"] = [round(float(x), 4) for x in np.mean(alphas, axis=0)]
 
         if self.config.clients.use_ensemble or self.config.clients.hierarchical_ensemble:
             ens_acc, ens_loss = self.evaluate_ensemble(round_num)

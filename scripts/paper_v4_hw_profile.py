@@ -4,6 +4,7 @@ Measures per-batch forward/backward/optimizer latency, peak VRAM allocation, bat
 (B = 16, 32, 64, 128), and exact per-round upload/download byte payloads in strict IEEE fp32.
 Writes `<FEDHEP_OUT_ROOT>/hw_profile.json`.
 """
+import copy
 import gc
 import json
 import os
@@ -27,6 +28,7 @@ from src.core.model import (
     MultiHeadResNet9,
     ResNet9,
 )
+from src.core.updater import solve_exact_nll_simplex
 
 
 def _enforce_strict_fp32():
@@ -128,11 +130,31 @@ def _profile_one(backbone: str, method: str, batch_size: int, dev: torch.device,
 
     models: List[nn.Module] = []
     opts: List[torch.optim.Optimizer] = []
+    extra_objs: Dict[str, Any] = {}
 
-    if method in ("FedAvg", "FedRep"):
+    if method in ("FedAvg", "FedRep", "FedBABU"):
         m = _make_model(backbone, multihead=False, num_classes=num_classes, dev=dev)
         models.append(m)
         opts.append(torch.optim.SGD(m.parameters(), lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=use_foreach))
+    elif method == "FedRoD":
+        m = _make_model(backbone, multihead=False, num_classes=num_classes, dev=dev)
+        g_head = m.fc2 if hasattr(m, "fc2") else m.classifier
+        p_head = copy.deepcopy(g_head).to(dev).train()
+        models.extend([m, p_head])
+        opts.append(
+            torch.optim.SGD(
+                list(m.parameters()) + list(p_head.parameters()),
+                lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=use_foreach,
+            )
+        )
+        extra_objs["g_head"] = g_head
+        extra_objs["p_head"] = p_head
+    elif method == "IFCA (K=3)":
+        m = _make_model(backbone, multihead=False, num_classes=num_classes, dev=dev)
+        models.append(m)
+        opts.append(torch.optim.SGD(m.parameters(), lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=use_foreach))
+        cands = [_make_model(backbone, multihead=False, num_classes=num_classes, dev=dev).eval() for _ in range(3)]
+        extra_objs["cands"] = cands
     elif method == "Ditto":
         mg = _make_model(backbone, multihead=False, num_classes=num_classes, dev=dev)
         ml = _make_model(backbone, multihead=False, num_classes=num_classes, dev=dev)
@@ -143,10 +165,16 @@ def _profile_one(backbone: str, method: str, batch_size: int, dev: torch.device,
         m = _make_model(backbone, multihead=True, num_classes=num_classes, dev=dev)
         models.append(m)
         opts.append(torch.optim.SGD(m.parameters(), lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=use_foreach))
+        if method == "FedHEP v4":
+            l_head = m.fc2_local
+            extra_objs["l_head"] = l_head
+            extra_objs["head_opt"] = torch.optim.SGD(
+                l_head.parameters(), lr=0.05, momentum=0.9, weight_decay=1e-4, foreach=use_foreach
+            )
     else:
         raise ValueError(f"Unknown method for hw_profile: {method}")
 
-    def _run_timed_single(step_idx: int):
+    def _run_timed_single(step_idx: int, run_simplex: bool = False):
         is_cuda = dev.type == "cuda"
         if is_cuda:
             e0, e1, e2, e3 = [torch.cuda.Event(enable_timing=True) for _ in range(4)]
@@ -158,17 +186,48 @@ def _profile_one(backbone: str, method: str, batch_size: int, dev: torch.device,
                 fallback_list.append(time.perf_counter())
 
         ts: List[float] = []
-        if method in ("FedAvg", "FedRep"):
+        if method in ("FedAvg", "FedRep", "FedBABU"):
             m, opt = models[0], opts[0]
             if method == "FedRep" and (step_idx % 3 == 0):
                 # 1 head-only pass + 2 joint passes
                 for n, p in m.named_parameters():
                     p.requires_grad_(n.startswith(("fc2", "classifier")))
+            elif method == "FedBABU":
+                for n, p in m.named_parameters():
+                    p.requires_grad_(not n.startswith(("fc2", "classifier")))
             else:
                 for p in m.parameters():
                     p.requires_grad_(True)
             opt.zero_grad(set_to_none=True)
             _stamp(e0 if is_cuda else None, ts)
+            loss = crit(m(x), y)
+            _stamp(e1 if is_cuda else None, ts)
+            loss.backward()
+            _stamp(e2 if is_cuda else None, ts)
+            opt.step()
+            _stamp(e3 if is_cuda else None, ts)
+        elif method == "FedRoD":
+            m, opt = models[0], opts[0]
+            g_head, p_head = extra_objs["g_head"], extra_objs["p_head"]
+            opt.zero_grad(set_to_none=True)
+            _stamp(e0 if is_cuda else None, ts)
+            h = m.extract_features(x)
+            z_g = g_head(h)
+            z_p = p_head(h.detach())
+            loss = crit(z_g, y) + crit(z_g.detach() + z_p, y)
+            _stamp(e1 if is_cuda else None, ts)
+            loss.backward()
+            _stamp(e2 if is_cuda else None, ts)
+            opt.step()
+            _stamp(e3 if is_cuda else None, ts)
+        elif method == "IFCA (K=3)":
+            m, opt = models[0], opts[0]
+            opt.zero_grad(set_to_none=True)
+            _stamp(e0 if is_cuda else None, ts)
+            if step_idx % 3 == 0:
+                with torch.no_grad():
+                    for km in extra_objs["cands"]:
+                        _ = crit(km(x), y)
             loss = crit(m(x), y)
             _stamp(e1 if is_cuda else None, ts)
             loss.backward()
@@ -216,24 +275,30 @@ def _profile_one(backbone: str, method: str, batch_size: int, dev: torch.device,
             _stamp(e3 if is_cuda else None, ts)
         elif method == "FedHEP v4":
             m, opt = models[0], opts[0]
-            # E=3 schedule amortized: 2 collaborative epochs + 1 frozen-backbone cached-feature head step
-            is_spec = (step_idx % 3 == 2)
-            for n, p in m.named_parameters():
-                is_h = n.startswith(("fc2_root", "fc2_parent", "fc2_local", "classifier_root", "classifier_parent", "classifier_local"))
-                p.requires_grad_(is_h or not is_spec)
+            # Exact E=3 Updated FedHEP: 3 collaborative epochs + inline feature cache on epoch 3
+            # followed by cached Stage-2 linear head update + 8-step Newton simplex solve.
+            is_final_collab = (step_idx % 3 == 2)
             opt.zero_grad(set_to_none=True)
             _stamp(e0 if is_cuda else None, ts)
-            if is_spec:
-                with torch.no_grad():
-                    f = m.extract_features(x)
-                loss = crit(m.fc2_local(f), y)
+            if is_final_collab:
+                h = m.extract_features(x)
+                r, p_out, l_out = m.fc2_root(h), m.fc2_parent(h), m.fc2_local(h)
+                h_cached = h.detach()
             else:
                 r, p_out, l_out = m(x, head="all")
-                loss = crit(r, y) + crit(p_out, y) + crit(l_out, y)
+            loss = crit(r, y) + crit(p_out, y) + crit(l_out, y)
             _stamp(e1 if is_cuda else None, ts)
             loss.backward()
             _stamp(e2 if is_cuda else None, ts)
             opt.step()
+            if is_final_collab:
+                head_opt = extra_objs["head_opt"]
+                l_head = extra_objs["l_head"]
+                head_opt.zero_grad(set_to_none=True)
+                crit(l_head(h_cached), y).backward()
+                head_opt.step()
+            if run_simplex:
+                solve_exact_nll_simplex(l_out.detach(), p_out.detach(), r.detach(), y, parent_on=True)
             _stamp(e3 if is_cuda else None, ts)
 
         if is_cuda:
@@ -242,7 +307,7 @@ def _profile_one(backbone: str, method: str, batch_size: int, dev: torch.device,
         return (ts[1] - ts[0]) * 1000.0, (ts[2] - ts[1]) * 1000.0, (ts[3] - ts[2]) * 1000.0
 
     for i in range(warmup):
-        _run_timed_single(i)
+        _run_timed_single(i, run_simplex=(i == warmup - 1))
 
     if dev.type == "cuda":
         torch.cuda.synchronize(dev)
@@ -250,7 +315,7 @@ def _profile_one(backbone: str, method: str, batch_size: int, dev: torch.device,
 
     fwds, bwds, opts_t = [], [], []
     for i in range(iters):
-        f_ms, b_ms, o_ms = _run_timed_single(i)
+        f_ms, b_ms, o_ms = _run_timed_single(i, run_simplex=(i == iters - 1))
         fwds.append(f_ms)
         bwds.append(b_ms)
         opts_t.append(o_ms)
@@ -264,10 +329,14 @@ def _profile_one(backbone: str, method: str, batch_size: int, dev: torch.device,
         measured_vram_mb = _estimate_cpu_peak_vram_mb(backbone, method, params_total, batch_size)
 
     # Exact fp32 payload (MB) per round
-    if method in ("FedAvg", "Ditto"):
+    if method in ("FedAvg", "Ditto", "FedRoD"):
         single_p = _param_count(models[0])
         upload_mb = download_mb = round((single_p * 4) / (1024 * 1024), 2)
-    elif method == "FedRep":
+    elif method == "IFCA (K=3)":
+        single_p = _param_count(models[0])
+        download_mb = round((3 * single_p * 4) / (1024 * 1024), 2)
+        upload_mb = round((single_p * 4) / (1024 * 1024), 2)
+    elif method in ("FedRep", "FedBABU"):
         single_p = _param_count(models[0])
         head_p = _head_param_count(models[0], ("fc2", "classifier"))
         download_mb = round(((single_p - head_p) * 4) / (1024 * 1024), 2)
@@ -300,7 +369,7 @@ def _profile_one(backbone: str, method: str, batch_size: int, dev: torch.device,
         "payload_round_trip_mb": round(upload_mb + download_mb, 2),
     }
 
-    del models, opts, x, y
+    del models, opts, extra_objs, x, y
     gc.collect()
     if dev.type == "cuda":
         torch.cuda.empty_cache()
@@ -316,7 +385,7 @@ def main(device: str = None, fast: bool = False) -> Dict[str, Any]:
 
     warmup = 2 if fast else 10
     iters = 6 if fast else 30
-    methods = ("FedAvg", "FedRep", "Ditto", "FedHEP v2", "FedHEP v4")
+    methods = ("FedAvg", "FedBABU", "FedRep", "FedRoD", "IFCA (K=3)", "Ditto", "FedHEP v2", "FedHEP v4")
     backbones = ("resnet9", "mobilenetv3")
     batch_sizes = (16, 32) if fast else (16, 32, 64, 128)
 
@@ -326,6 +395,7 @@ def main(device: str = None, fast: bool = False) -> Dict[str, Any]:
         "strict_fp32": True,
         "b32": {},
         "batch_scaling": {},
+        "cpu_proxy": {},
     }
 
     step = 0
@@ -346,7 +416,7 @@ def main(device: str = None, fast: bool = False) -> Dict[str, Any]:
         result["batch_scaling"][bb] = {}
         for b in batch_sizes:
             result["batch_scaling"][bb][str(b)] = {}
-            for m in ("FedAvg", "Ditto", "FedHEP v4"):
+            for m in ("FedAvg", "FedRoD", "Ditto", "FedHEP v4"):
                 step += 1
                 _emit_hb(f"scale_{bb}_b{b}_{m}", step)
                 if b == 32 and m in result["b32"][bb]:
@@ -355,6 +425,29 @@ def main(device: str = None, fast: bool = False) -> Dict[str, Any]:
                     result["batch_scaling"][bb][str(b)][m] = _profile_one(
                         bb, m, batch_size=b, dev=dev, warmup=warmup, iters=iters
                     )
+
+    # 4-thread CPU edge-proxy timing at B=32 (client-side CPU benchmark)
+    cpu_dev = torch.device("cpu")
+    cpu_methods = ("FedAvg", "FedBABU", "FedRep", "FedRoD", "IFCA (K=3)", "Ditto", "FedHEP v4")
+    orig_threads = torch.get_num_threads()
+    try:
+        torch.set_num_threads(4)
+        for bb in backbones:
+            result["cpu_proxy"][bb] = {}
+            for m in cpu_methods:
+                step += 1
+                _emit_hb(f"cpu_{bb}_{m}", step)
+                prof_cpu = _profile_one(
+                    bb, m, batch_size=32, dev=cpu_dev, warmup=1, iters=(3 if fast else 5)
+                )
+                result["cpu_proxy"][bb][m] = prof_cpu
+                print(
+                    f"[hw_profile][cpu-4t] {bb:12s} | {m:10s} | lat={prof_cpu['latency_ms']:.2f}ms "
+                    f"| payload={prof_cpu['payload_round_trip_mb']:.2f}MB",
+                    flush=True,
+                )
+    finally:
+        torch.set_num_threads(orig_threads)
 
     _atomic_write_json(out_path, result)
     print(f"[hw_profile] Saved -> {out_path}", flush=True)

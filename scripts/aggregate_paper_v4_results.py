@@ -41,11 +41,20 @@ ATTACK_LABELS = {
 METHOD_LABELS = {
     "fedavg": "FedAvg",
     "FedAvg": "FedAvg",
+    "fedavg_ft": "FedAvg-FT",
+    "FedAvg-FT": "FedAvg-FT",
+    "fedrs": "FedRS",
     "fedprox": "FedProx",
     "multikrum": "Multi-Krum",
     "scaffold": "SCAFFOLD",
     "fedrep": "FedRep",
     "FedRep": "FedRep",
+    "fedbabu": "FedBABU",
+    "fedrod": "FedRoD",
+    "FedRoD": "FedRoD",
+    "ifca": "IFCA (K=3)",
+    "IFCA": "IFCA (K=3)",
+    "IFCA (K=3)": "IFCA (K=3)",
     "ditto": "Ditto",
     "Ditto": "Ditto",
     "topo": "FedHEP v2",
@@ -56,10 +65,15 @@ METHOD_LABELS = {
     "topo_v4_defended": "Defended FedHEP v4",
     "topo_v4_no_aclm": "v4 w/o ACLM",
     "topo_v4_no_parent": "v4 w/o Parent",
+    "topo_v4_no_hungarian": "v4 w/o Hungarian",
+    "topo_v4_no_loo_gate": "v4 w/o LOO Gate",
     "topo_v4_k1": "v4 K=1 Coalition",
     "topo_v4_oracle_k3": "v4 K=3 Oracle",
 }
-PALETTE = ["#4C4C4C", "#3E72D1", "#D46241", "#49AA7B", "#D69C31", "#8E6BBF", "#2B9AA0", "#C44E52"]
+PALETTE = [
+    "#4C4C4C", "#1F77B4", "#17BECF", "#D62728", "#9467BD",
+    "#E377C2", "#8C564B", "#D46241", "#2CA02C", "#BCBD22",
+]
 
 
 def _get_out_root() -> str:
@@ -200,16 +214,25 @@ def _stat_vals(rows: List[Dict[str, Any]], proto: str, metric: str) -> List[floa
 
 
 def _build_pers_markdown(data: Dict[Tuple[str, str], List[Dict[str, Any]]], title: str,
-                         pub: Dict[str, Any], pub_key: str) -> Tuple[List[str], Dict[str, Any]]:
+                         pub: Dict[str, Any], pub_key: str,
+                         is_baselines_mode: bool = False) -> Tuple[List[str], Dict[str, Any]]:
     lines = [f"## {title}\n"]
     regs = [r for r in REGIME_ORDER if any(reg == r for (reg, _) in data.keys())]
-    pref_order = ["fedavg", "fedprox", "multikrum", "scaffold", "fedrep", "ditto", "topo", "topo_v4"]
+    pref_order = [
+        "fedavg", "fedavg_ft", "fedrs", "fedprox", "multikrum", "scaffold",
+        "fedrep", "fedbabu", "fedrod", "ifca", "ditto", "topo", "topo_v4",
+    ]
     methods = [m for m in pref_order if any(meth == m for (_, meth) in data.keys())]
     extra_m = sorted({meth for (_, meth) in data.keys()} - set(methods))
     methods.extend(extra_m)
 
+    protos = (
+        (("open", "Matched Open-Set (Primary)"), ("closed", "Matched Closed-Set (Secondary)"))
+        if is_baselines_mode
+        else (("paper", "Paper Protocol"), ("closed", "Matched Closed-Set"), ("open", "Matched Open-Set"))
+    )
     summary: Dict[str, Any] = {}
-    for proto, plabel in (("paper", "Paper Protocol"), ("closed", "Matched Closed-Set"), ("open", "Matched Open-Set")):
+    for proto, plabel in protos:
         lines.append(f"### {plabel}\n")
         header = "| Method | " + " | ".join(f"{REGIME_LABELS.get(r, r)} Acc / B10" for r in regs) + " | s/run |"
         sep = "| :--- | " + " | ".join([":-:"] * len(regs)) + " | :-: |"
@@ -237,7 +260,7 @@ def _build_pers_markdown(data: Dict[Tuple[str, str], List[Dict[str, Any]]], titl
         lines.append("")
 
     # Delta vs Paper Published FedHEP
-    if pub and any(meth == "topo_v4" for (_, meth) in data.keys()):
+    if pub and any(meth == "topo_v4" for (_, meth) in data.keys()) and not is_baselines_mode:
         lines.append("### FedHEP v4 vs Published Paper FedHEP (Delta in pp)\n")
         lines.append("| Regime | Paper Published FedHEP (Acc / B10) | v4 Paper Proto | v4 Closed | v4 Open | Delta (v4 Paper - Pub) |")
         lines.append("| :--- | :-: | :-: | :-: | :-: | :-: |")
@@ -305,18 +328,30 @@ def _build_byz_markdown(t2: Dict[Tuple[str, float, str], List[Dict[str, Any]]],
 
 
 def _build_scale50_markdown(t3: Dict[Tuple[str, str], List[Dict[str, Any]]],
-                            pub: Dict[str, Any]) -> Tuple[List[str], Dict[str, Any]]:
+                            pub: Dict[str, Any],
+                            is_baselines_mode: bool = False) -> Tuple[List[str], Dict[str, Any]]:
     lines = ["## Track 3 — 50-Client Partial-Participation Scalability (Table 4, Cp=0.20, R=40)\n"]
     regs = [r for r in ("moderate", "severe") if any(k[0] == r for k in t3.keys())]
-    pref = ["FedAvg", "FedRep", "Ditto", "FedHEP v2", "FedHEP v4"]
+    pref = ["FedAvg", "FedAvg-FT", "FedRep", "FedRoD", "IFCA", "Ditto", "FedHEP v2", "FedHEP v4"]
     methods = [m for m in pref if any(k[1] == m for k in t3.keys())]
+    extra_m = sorted({k[1] for k in t3.keys()} - set(methods))
+    methods.extend(extra_m)
     summary: Dict[str, Any] = {}
     reg_to_pub = {"moderate": "Moderate (alpha=0.5)", "severe": "Severe (alpha=0.1)"}
 
-    for proto, plabel in (("closed", "Closed-Set (Paper Protocol)"), ("open", "Open-Set")):
+    protos = (
+        (("open", "Open-Set (Primary)"), ("closed", "Closed-Set (Secondary)"))
+        if is_baselines_mode
+        else (("closed", "Closed-Set (Paper Protocol)"), ("open", "Open-Set"))
+    )
+    for proto, plabel in protos:
         lines.append(f"### {plabel}\n")
-        lines.append("| Regime | Metric | " + " | ".join(methods) + " | vs Paper Defended FedHEP |")
-        lines.append("| :--- | :--- | " + " | ".join([":-:"] * len(methods)) + " | :-: |")
+        if is_baselines_mode:
+            lines.append("| Regime | Metric | " + " | ".join(METHOD_LABELS.get(m, m) for m in methods) + " |")
+            lines.append("| :--- | :--- | " + " | ".join([":-:"] * len(methods)) + " |")
+        else:
+            lines.append("| Regime | Metric | " + " | ".join(METHOD_LABELS.get(m, m) for m in methods) + " | vs Paper Defended FedHEP |")
+            lines.append("| :--- | :--- | " + " | ".join([":-:"] * len(methods)) + " | :-: |")
         for r in regs:
             acc_cells, b10_cells = [], []
             v4_acc = v4_b10 = None
@@ -327,29 +362,39 @@ def _build_scale50_markdown(t3: Dict[Tuple[str, str], List[Dict[str, Any]]],
                 acc_cells.append(_fmt_ms(accs))
                 b10_cells.append(_fmt_ms(b10s))
                 if accs:
-                    summary.setdefault(proto, {}).setdefault(r, {})[m] = {
+                    summary.setdefault(proto, {}).setdefault(r, {})[METHOD_LABELS.get(m, m)] = {
                         "mean": _mean_or_none(accs), "std": _std_or_none(accs),
                         "bottom10": _mean_or_none(b10s), "b10_std": _std_or_none(b10s),
                         "n_seeds": len(accs),
                     }
                 if m == "FedHEP v4" and accs:
                     v4_acc, v4_b10 = float(np.mean(accs)), float(np.mean(b10s))
-            pub_row = next((x for x in pub.get("scale_50clients", []) if x.get("method") == "Defended FedHEP" and x.get("regime") == reg_to_pub.get(r)), None)
-            d_acc = f"{v4_acc - float(pub_row['mean_acc']):+.2f}" if (v4_acc is not None and pub_row and proto == "closed") else "n/a"
-            d_b10 = f"{v4_b10 - float(pub_row['mean_b10']):+.2f}" if (v4_b10 is not None and pub_row and proto == "closed") else "n/a"
-            lines.append(f"| {REGIME_LABELS.get(r, r)} | Avg Acc (%) | " + " | ".join(acc_cells) + f" | {d_acc} |")
-            lines.append(f"| {REGIME_LABELS.get(r, r)} | Bottom-10% (%) | " + " | ".join(b10_cells) + f" | {d_b10} |")
+            if is_baselines_mode:
+                lines.append(f"| {REGIME_LABELS.get(r, r)} | Avg Acc (%) | " + " | ".join(acc_cells) + " |")
+                lines.append(f"| {REGIME_LABELS.get(r, r)} | Bottom-10% (%) | " + " | ".join(b10_cells) + " |")
+            else:
+                pub_row = next((x for x in pub.get("scale_50clients", []) if x.get("method") == "Defended FedHEP" and x.get("regime") == reg_to_pub.get(r)), None)
+                d_acc = f"{v4_acc - float(pub_row['mean_acc']):+.2f}" if (v4_acc is not None and pub_row and proto == "closed") else "n/a"
+                d_b10 = f"{v4_b10 - float(pub_row['mean_b10']):+.2f}" if (v4_b10 is not None and pub_row and proto == "closed") else "n/a"
+                lines.append(f"| {REGIME_LABELS.get(r, r)} | Avg Acc (%) | " + " | ".join(acc_cells) + f" | {d_acc} |")
+                lines.append(f"| {REGIME_LABELS.get(r, r)} | Bottom-10% (%) | " + " | ".join(b10_cells) + f" | {d_b10} |")
         lines.append("")
     return lines, summary
 
 
 def _build_edge_markdown(hw: Dict[str, Any], t4_mn: Dict[Tuple[str, str], List[Dict[str, Any]]],
-                         pub: Dict[str, Any]) -> Tuple[List[str], Dict[str, Any]]:
-    lines = ["## Track 4 — Edge Runtime Profiling & MobileNetV3-Small Accuracy (Table 5)\n"]
+                         pub: Dict[str, Any],
+                         is_baselines_mode: bool = False) -> Tuple[List[str], Dict[str, Any]]:
+    lines = ["## Track 4 — Client-Side Resource Profiling & MobileNetV3-Small Accuracy (Table 5)\n"]
     summary: Dict[str, Any] = {"hw_profile": hw, "mobilenet_accuracy": {}}
 
     if hw and "b32" in hw:
-        lines.append(f"### Measured On-Device Runtime Profile (`{hw.get('device', 'cpu')}`, `{hw.get('gpu_name', 'CPU')}`, B=32, strict fp32)\n")
+        prof_heading = (
+            f"### Measured Client-Side GPU Profile (`{hw.get('device', 'cpu')}`, `{hw.get('gpu_name', 'CPU')}`, B=32, strict fp32)\n"
+            if is_baselines_mode
+            else f"### Measured On-Device Runtime Profile (`{hw.get('device', 'cpu')}`, `{hw.get('gpu_name', 'CPU')}`, B=32, strict fp32)\n"
+        )
+        lines.append(prof_heading)
         lines.append("| Backbone | Method | Params (M) | Peak VRAM (MB) | Latency (ms/batch) | Upload (MB) | Round-Trip (MB) |")
         lines.append("| :--- | :--- | :-: | :-: | :-: | :-: | :-: |")
         for bb, bb_lbl in (("resnet9", "ResNet-9"), ("mobilenetv3", "MobileNetV3-Small")):
@@ -360,11 +405,30 @@ def _build_edge_markdown(hw: Dict[str, Any], t4_mn: Dict[Tuple[str, str], List[D
                 )
         lines.append("")
 
+    if hw and hw.get("cpu_proxy"):
+        lines.append("### Measured 4-Thread CPU Edge-Proxy Profile (B=32, strict fp32)\n")
+        lines.append("| Backbone | Method | Params (M) | Latency (ms/batch) | Upload (MB) | Round-Trip (MB) |")
+        lines.append("| :--- | :--- | :-: | :-: | :-: | :-: |")
+        for bb, bb_lbl in (("resnet9", "ResNet-9"), ("mobilenetv3", "MobileNetV3-Small")):
+            for m, d in hw.get("cpu_proxy", {}).get(bb, {}).items():
+                lines.append(
+                    f"| {bb_lbl} | {m} | {d['params_m']:.2f} | "
+                    f"{d['latency_ms']:.2f} | {d['upload_mb']:.2f} | {d['payload_round_trip_mb']:.2f} |"
+                )
+        lines.append("")
+
     if t4_mn:
         regs = [r for r in ("moderate", "extreme") if any(k[0] == r for k in t4_mn.keys())]
-        pref = ["fedavg", "ditto", "topo", "topo_v4"]
+        pref = ["fedavg", "fedavg_ft", "fedrs", "fedrod", "ditto", "topo", "topo_v4"]
         methods = [m for m in pref if any(k[1] == m for k in t4_mn.keys())]
-        for proto, plabel in (("paper", "Paper Protocol"), ("closed", "Matched Closed-Set"), ("open", "Matched Open-Set")):
+        extra_m = sorted({k[1] for k in t4_mn.keys()} - set(methods))
+        methods.extend(extra_m)
+        protos = (
+            (("open", "Matched Open-Set (Primary)"), ("closed", "Matched Closed-Set (Secondary)"))
+            if is_baselines_mode
+            else (("paper", "Paper Protocol"), ("closed", "Matched Closed-Set"), ("open", "Matched Open-Set"))
+        )
+        for proto, plabel in protos:
             lines.append(f"### MobileNetV3-Small CIFAR-100 Accuracy ({plabel})\n")
             lines.append("| Regime | Metric | " + " | ".join(METHOD_LABELS.get(m, m) for m in methods) + " |")
             lines.append("| :--- | :--- | " + " | ".join([":-:"] * len(methods)) + " |")
@@ -387,14 +451,25 @@ def _build_edge_markdown(hw: Dict[str, Any], t4_mn: Dict[Tuple[str, str], List[D
     return lines, summary
 
 
-def _build_ablation_markdown(t5: Dict[Tuple[str, str], List[Dict[str, Any]]]) -> Tuple[List[str], Dict[str, Any]]:
+def _build_ablation_markdown(t5: Dict[Tuple[str, str], List[Dict[str, Any]]],
+                             is_baselines_mode: bool = False) -> Tuple[List[str], Dict[str, Any]]:
     lines = ["## Track 5 — CIFAR-100 Ablation & Coalition Valuation (Table 6, Matched N=15)\n"]
     regs = [r for r in REGIME_ORDER if any(k[0] == r for k in t5.keys())]
-    order = ["topo_v4", "topo_v4_no_aclm", "topo_v4_no_parent", "topo_v4_k1", "topo_v4_oracle_k3"]
+    order = [
+        "topo_v4", "topo_v4_no_aclm", "topo_v4_no_parent",
+        "topo_v4_no_hungarian", "topo_v4_no_loo_gate", "topo_v4_k1", "topo_v4_oracle_k3",
+    ]
     methods = [m for m in order if any(k[1] == m for k in t5.keys())]
+    extra_m = sorted({k[1] for k in t5.keys()} - set(methods))
+    methods.extend(extra_m)
     summary: Dict[str, Any] = {}
 
-    for proto, plabel in (("paper", "Paper Protocol"), ("closed", "Matched Closed-Set"), ("open", "Matched Open-Set")):
+    protos = (
+        (("open", "Matched Open-Set (Primary)"), ("closed", "Matched Closed-Set (Secondary)"))
+        if is_baselines_mode
+        else (("paper", "Paper Protocol"), ("closed", "Matched Closed-Set"), ("open", "Matched Open-Set"))
+    )
+    for proto, plabel in protos:
         lines.append(f"### {plabel}\n")
         lines.append("| Configuration | " + " | ".join(REGIME_LABELS.get(r, r) for r in regs) + " | B10 (Ext) |")
         lines.append("| :--- | " + " | ".join([":-:"] * len(regs)) + " | :-: |")
@@ -415,14 +490,72 @@ def _build_ablation_markdown(t5: Dict[Tuple[str, str], List[Dict[str, Any]]]) ->
     return lines, summary
 
 
-def _write_latex_tables(latex_dir: str, jobs: Dict[str, Any], hw: Dict[str, Any]):
-    os.makedirs(latex_dir, exist_ok=True)
+def _extract_diag(row: Dict[str, Any]) -> Dict[str, Any]:
+    d = row.get("diagnostics", {})
+    if isinstance(d, dict) and d:
+        return d
+    out = {}
+    for k in ("cluster_churn_mean", "loo_parent_active_rate", "mean_simplex_alpha"):
+        if k in row:
+            out[k] = row[k]
+    return out
 
-    # Table 1: FEMNIST + CIFAR-100 Personalization (Paper protocol mean +- std)
+
+def _build_diagnostics_markdown(jobs: Dict[str, Any]) -> Tuple[List[str], Dict[str, Any]]:
+    rows_out: List[Tuple[str, str, str, float, Optional[float], Optional[List[float]]]] = []
+    sources = (
+        ("Track 1B (CIFAR-100)", jobs["t1b"], ("topo_v4",)),
+        ("Track 3 (Scale-50)", jobs["t3"], ("FedHEP v4", "IFCA")),
+        ("Track 5 (Ablation)", jobs["t5"], ("topo_v4_no_hungarian", "topo_v4_no_loo_gate")),
+    )
+    diag_summary: Dict[str, Any] = {}
+    for src_name, bucket, target_ms in sources:
+        regs = [r for r in REGIME_ORDER if any(k[0] == r for k in bucket.keys())]
+        for m in target_ms:
+            for r in regs:
+                rs = bucket.get((r, m), [])
+                diags = [_extract_diag(x) for x in rs]
+                diags = [d for d in diags if d]
+                if not diags:
+                    continue
+                churns = [float(d["cluster_churn_mean"]) for d in diags if "cluster_churn_mean" in d]
+                gates = [float(d["loo_parent_active_rate"]) for d in diags if "loo_parent_active_rate" in d]
+                alphas = [d["mean_simplex_alpha"] for d in diags if isinstance(d.get("mean_simplex_alpha"), list) and len(d["mean_simplex_alpha"]) == 3]
+                c_mean = float(np.mean(churns)) if churns else 0.0
+                g_mean = float(np.mean(gates)) if gates else None
+                a_mean = [round(float(x), 3) for x in np.mean(alphas, axis=0)] if alphas else None
+                rows_out.append((src_name, METHOD_LABELS.get(m, m), REGIME_LABELS.get(r, r), c_mean, g_mean, a_mean))
+                diag_summary.setdefault(src_name, {}).setdefault(METHOD_LABELS.get(m, m), {})[r] = {
+                    "cluster_churn_mean": round(c_mean, 4),
+                    "loo_parent_active_rate": round(g_mean, 4) if g_mean is not None else None,
+                    "mean_simplex_alpha": a_mean,
+                }
+    if not rows_out:
+        return [], {}
+    lines = [
+        "## Cluster Stability, LOO Gate & Simplex Diagnostics\n",
+        "| Source | Method | Regime | Cluster Churn | LOO Parent Active Rate | Mean Simplex `[Local, Parent, Root]` |",
+        "| :--- | :--- | :--- | :-: | :-: | :-: |",
+    ]
+    for src, ml, rl, c_m, g_m, a_m in rows_out:
+        g_str = f"{100.0 * g_m:.1f}%" if g_m is not None else "n/a"
+        a_str = f"`[{a_m[0]:.2f}, {a_m[1]:.2f}, {a_m[2]:.2f}]`" if a_m is not None else "n/a"
+        lines.append(f"| {src} | {ml} | {rl} | {100.0 * c_m:.1f}% | {g_str} | {a_str} |")
+    lines.append("")
+    return lines, diag_summary
+
+
+def _write_latex_tables(latex_dir: str, jobs: Dict[str, Any], hw: Dict[str, Any],
+                        is_baselines_mode: bool = False):
+    os.makedirs(latex_dir, exist_ok=True)
+    proto = "open" if is_baselines_mode else "paper"
+    proto_s50 = "open" if is_baselines_mode else "closed"
+
+    # Table 1: FEMNIST + CIFAR-100 Personalization
     t1_lines = [
         r"\begin{table*}[t]",
         r"\centering",
-        r"\caption{FedHEP v4 Personalization across Heterogeneity Regimes on FEMNIST and CIFAR-100 (ResNet-9, strict fp32).}",
+        r"\caption{FedHEP v4 Personalization across Heterogeneity Regimes on FEMNIST and CIFAR-100 (ResNet-9, strict fp32, " + ("Matched Open-Set" if is_baselines_mode else "Paper Protocol") + r").}",
         r"\label{tab:main_benchmark_v4}",
         r"\resizebox{\textwidth}{!}{",
         r"\begin{tabular}{lcccccccccc}",
@@ -430,73 +563,80 @@ def _write_latex_tables(latex_dir: str, jobs: Dict[str, Any], hw: Dict[str, Any]
         r" & \multicolumn{2}{c}{\textbf{IID}} & \multicolumn{2}{c}{\textbf{Mild}} & \multicolumn{2}{c}{\textbf{Moderate}} & \multicolumn{2}{c}{\textbf{Severe}} & \multicolumn{2}{c}{\textbf{Extreme}} \\",
         r"\textbf{Method} & \textbf{Acc} & \textbf{B10} & \textbf{Acc} & \textbf{B10} & \textbf{Acc} & \textbf{B10} & \textbf{Acc} & \textbf{B10} & \textbf{Acc} & \textbf{B10} \\",
     ]
+    t1_order = (
+        "fedavg", "fedavg_ft", "fedrs", "fedprox", "multikrum", "scaffold",
+        "fedrep", "fedbabu", "fedrod", "ifca", "ditto", "topo", "topo_v4",
+    )
     for title, data in ((r"\textbf{A. FEMNIST ($C=62, N=15$)}", jobs["t1a"]), (r"\textbf{B. CIFAR-100 ($C=100, N=15$)}", jobs["t1b"])):
         t1_lines.append(r"\midrule")
         t1_lines.append(r"\multicolumn{11}{c}{" + title + r"} \\")
         t1_lines.append(r"\midrule")
-        ms = [m for m in ("fedavg", "fedprox", "multikrum", "scaffold", "fedrep", "ditto", "topo", "topo_v4")
-              if any(k[1] == m for k in data.keys())]
+        ms = [m for m in t1_order if any(k[1] == m for k in data.keys())]
         if not ms:
             t1_lines.append(r"\multicolumn{11}{c}{\textit{(No data recorded yet)}} \\")
         for m in ms:
             cols = []
             for r in REGIME_ORDER:
                 rs = data.get((r, m), [])
-                cols.append(_fmt_tex_ms(_stat_vals(rs, "paper", "mean")))
-                b10s = _stat_vals(rs, "paper", "bottom10")
+                cols.append(_fmt_tex_ms(_stat_vals(rs, proto, "mean")))
+                b10s = _stat_vals(rs, proto, "bottom10")
                 cols.append(f"{np.mean(b10s):.2f}" if b10s else "--")
             t1_lines.append(f"{METHOD_LABELS.get(m, m)} & " + " & ".join(cols) + r" \\")
     t1_lines.extend([r"\bottomrule", r"\end{tabular}", r"}", r"\end{table*}"])
     open(os.path.join(latex_dir, "table1_personalization_v4.tex"), "w").write("\n".join(t1_lines) + "\n")
 
-    # Table 3: Byzantine Matrix
-    t3_lines = [
-        r"\begin{table}[t]",
-        r"\centering",
-        r"\caption{CIFAR-100 Byzantine Multi-Attack Robustness Matrix ($q \in [0.0, 0.4]$, Defended FedHEP v4).}",
-        r"\label{tab:cifar100_byzantine_v4}",
-        r"\resizebox{\columnwidth}{!}{",
-        r"\begin{tabular}{llcccccc}",
-        r"\toprule",
-        r"\textbf{Attack} & \textbf{Method} & \textbf{q=0.0} & \textbf{q=0.1} & \textbf{q=0.2} & \textbf{q=0.3} & \textbf{q=0.4} & \textbf{$\Delta(0\to 0.3)$} \\",
-    ]
+    # Table 3: Byzantine Matrix (only written when Track 2 jobs exist)
     t2 = jobs["t2"]
-    for atk in ATTACK_ORDER:
-        t3_lines.append(r"\midrule")
-        for m in ("fedavg", "multikrum", "ditto", "topo_v4_defended"):
-            vals = {}
-            cols = []
-            for q in (0.0, 0.1, 0.2, 0.3, 0.4):
-                v = _stat_vals(t2.get((atk, q, m), []), "paper", "mean")
-                if v:
-                    mv = float(np.mean(v))
-                    vals[q] = mv
-                    cols.append(f"{mv:.2f}\\%")
-                else:
-                    cols.append("--")
-            d03 = f"{vals[0.3] - vals[0.0]:+.2f}pp" if (0.0 in vals and 0.3 in vals) else "--"
-            t3_lines.append(f"{ATTACK_LABELS[atk]} & {METHOD_LABELS.get(m, m)} & " + " & ".join(cols) + f" & {d03}" + r" \\")
-    t3_lines.extend([r"\bottomrule", r"\end{tabular}", r"}", r"\end{table}"])
-    open(os.path.join(latex_dir, "table3_byzantine_v4.tex"), "w").write("\n".join(t3_lines) + "\n")
+    if t2:
+        t3_lines = [
+            r"\begin{table}[t]",
+            r"\centering",
+            r"\caption{CIFAR-100 Byzantine Multi-Attack Robustness Matrix ($q \in [0.0, 0.4]$, Defended FedHEP v4).}",
+            r"\label{tab:cifar100_byzantine_v4}",
+            r"\resizebox{\columnwidth}{!}{",
+            r"\begin{tabular}{llcccccc}",
+            r"\toprule",
+            r"\textbf{Attack} & \textbf{Method} & \textbf{q=0.0} & \textbf{q=0.1} & \textbf{q=0.2} & \textbf{q=0.3} & \textbf{q=0.4} & \textbf{$\Delta(0\to 0.3)$} \\",
+        ]
+        for atk in ATTACK_ORDER:
+            t3_lines.append(r"\midrule")
+            for m in ("fedavg", "multikrum", "ditto", "topo_v4_defended"):
+                vals = {}
+                cols = []
+                for q in (0.0, 0.1, 0.2, 0.3, 0.4):
+                    v = _stat_vals(t2.get((atk, q, m), []), "paper", "mean")
+                    if v:
+                        mv = float(np.mean(v))
+                        vals[q] = mv
+                        cols.append(f"{mv:.2f}\\%")
+                    else:
+                        cols.append("--")
+                d03 = f"{vals[0.3] - vals[0.0]:+.2f}pp" if (0.0 in vals and 0.3 in vals) else "--"
+                t3_lines.append(f"{ATTACK_LABELS[atk]} & {METHOD_LABELS.get(m, m)} & " + " & ".join(cols) + f" & {d03}" + r" \\")
+        t3_lines.extend([r"\bottomrule", r"\end{tabular}", r"}", r"\end{table}"])
+        open(os.path.join(latex_dir, "table3_byzantine_v4.tex"), "w").write("\n".join(t3_lines) + "\n")
 
     # Table 4: Scale 50
+    s50_pref = ("FedAvg", "FedAvg-FT", "FedRep", "FedRoD", "IFCA", "Ditto", "FedHEP v4")
+    s50_ms = [m for m in s50_pref if any(k[1] == m for k in jobs["t3"].keys())] or ["FedAvg", "FedRep", "Ditto", "FedHEP v4"]
+    col_spec = "l" + "c" * len(s50_ms)
     t4_lines = [
         r"\begin{table}[t]",
         r"\centering",
-        r"\caption{50-Client Scalability with Partial Participation ($C_p=0.20, R=40$, Closed-Set / Open-Set).}",
+        r"\caption{50-Client Scalability with Partial Participation ($C_p=0.20, R=40$, " + ("Open-Set" if is_baselines_mode else "Closed-Set") + r").}",
         r"\label{tab:scale50_v4}",
         r"\resizebox{\columnwidth}{!}{",
-        r"\begin{tabular}{lcccc}",
+        rf"\begin{{tabular}}{{{col_spec}}}",
         r"\toprule",
-        r"\textbf{Regime} & \textbf{FedAvg} & \textbf{FedRep} & \textbf{Ditto} & \textbf{FedHEP v4} \\",
+        r"\textbf{Regime} & " + " & ".join(rf"\textbf{{{METHOD_LABELS.get(m, m)}}}" for m in s50_ms) + r" \\",
     ]
     for r, rlab in (("moderate", r"Moderate ($\alpha=0.5$)"), ("severe", r"Severe ($\alpha=0.1$)")):
         t4_lines.append(r"\midrule")
         ac, bc = [], []
-        for m in ("FedAvg", "FedRep", "Ditto", "FedHEP v4"):
+        for m in s50_ms:
             rs = jobs["t3"].get((r, m), [])
-            va = _stat_vals(rs, "closed", "mean")
-            vb = _stat_vals(rs, "closed", "bottom10")
+            va = _stat_vals(rs, proto_s50, "mean")
+            vb = _stat_vals(rs, proto_s50, "bottom10")
             ac.append(f"{np.mean(va):.2f}\\%" if va else "--")
             bc.append(f"{np.mean(vb):.2f}\\%" if vb else "--")
         t4_lines.append(f"{rlab} & " + " & ".join(ac) + r" \\")
@@ -505,10 +645,12 @@ def _write_latex_tables(latex_dir: str, jobs: Dict[str, Any], hw: Dict[str, Any]
     open(os.path.join(latex_dir, "table4_scale50_v4.tex"), "w").write("\n".join(t4_lines) + "\n")
 
     # Table 5: Edge Profiling & MobileNetV3
+    mn_pref = ("fedavg", "fedavg_ft", "fedrs", "fedrod", "ditto", "topo_v4")
+    mn_ms = [m for m in mn_pref if any(k[1] == m for k in jobs["t4_mn"].keys())] or ["fedavg", "ditto", "topo_v4"]
     t5_lines = [
         r"\begin{table}[t]",
         r"\centering",
-        r"\caption{Edge Runtime Profiling ($B=32$) and MobileNetV3-Small CIFAR-100 Accuracy (FedHEP v4).}",
+        r"\caption{Client-Side Resource Profiling ($B=32$) and MobileNetV3-Small CIFAR-100 Accuracy (FedHEP v4).}",
         r"\label{tab:mobilenet_edge_v4}",
         r"\resizebox{\columnwidth}{!}{",
         r"\begin{tabular}{lcccc}",
@@ -517,29 +659,42 @@ def _write_latex_tables(latex_dir: str, jobs: Dict[str, Any], hw: Dict[str, Any]
         r"\midrule",
     ]
     for bb, bbl in (("resnet9", "ResNet-9"), ("mobilenetv3", "MobileNetV3-Small")):
-        for m in ("Ditto", "FedHEP v4"):
+        for m in ("FedAvg", "FedRoD", "IFCA (K=3)", "Ditto", "FedHEP v4"):
             d = hw.get("b32", {}).get(bb, {}).get(m)
             if d:
                 t5_lines.append(
                     f"{bbl} & {m} & {d['measured_peak_vram_mb']:.2f} MB & {d['latency_ms']:.2f} ms & {d['payload_round_trip_mb']:.2f} MB" + r" \\"
                 )
-    t5_lines.extend([
-        r"\midrule",
-        r"\textbf{Skew Regime} & \textbf{FedAvg} & \textbf{Ditto} & \multicolumn{2}{c}{\textbf{FedHEP v4}} \\",
-        r"\midrule",
-    ])
-    for r, rlab in (("moderate", r"Moderate ($\alpha=0.5$)"), ("extreme", r"Extreme ($\alpha=0.05$)")):
-        fa = _stat_vals(jobs["t4_mn"].get((r, "fedavg"), []), "paper", "mean")
-        di = _stat_vals(jobs["t4_mn"].get((r, "ditto"), []), "paper", "mean")
-        he = _stat_vals(jobs["t4_mn"].get((r, "topo_v4"), []), "paper", "mean")
-        t5_lines.append(
-            f"{rlab} & {f'{np.mean(fa):.2f}\\%' if fa else '--'} & {f'{np.mean(di):.2f}\\%' if di else '--'} & "
-            f"\\multicolumn{{2}}{{c}}{{{f'{np.mean(he):.2f}\\%' if he else '--'}}} \\\\"
-        )
     t5_lines.extend([r"\bottomrule", r"\end{tabular}", r"}", r"\end{table}"])
     open(os.path.join(latex_dir, "table5_mobilenet_edge_v4.tex"), "w").write("\n".join(t5_lines) + "\n")
 
+    mn_col_spec = "l" + "c" * len(mn_ms)
+    t5b_lines = [
+        r"\begin{table}[t]",
+        r"\centering",
+        r"\caption{MobileNetV3-Small CIFAR-100 Accuracy (" + ("Matched Open-Set" if is_baselines_mode else "Paper Protocol") + r").}",
+        r"\label{tab:mobilenet_acc_v4}",
+        r"\resizebox{\columnwidth}{!}{",
+        rf"\begin{{tabular}}{{{mn_col_spec}}}",
+        r"\toprule",
+        r"\textbf{Skew Regime} & " + " & ".join(rf"\textbf{{{METHOD_LABELS.get(m, m)}}}" for m in mn_ms) + r" \\",
+        r"\midrule",
+    ]
+    for r, rlab in (("moderate", r"Moderate ($\alpha=0.5$)"), ("extreme", r"Extreme ($\alpha=0.05$)")):
+        cols = []
+        for m in mn_ms:
+            v = _stat_vals(jobs["t4_mn"].get((r, m), []), proto, "mean")
+            cols.append(f"{np.mean(v):.2f}\\%" if v else "--")
+        t5b_lines.append(f"{rlab} & " + " & ".join(cols) + r" \\")
+    t5b_lines.extend([r"\bottomrule", r"\end{tabular}", r"}", r"\end{table}"])
+    open(os.path.join(latex_dir, "table5b_mobilenet_acc_v4.tex"), "w").write("\n".join(t5b_lines) + "\n")
+
     # Table 6: Ablation Study
+    ab_order = (
+        "topo_v4", "topo_v4_no_aclm", "topo_v4_no_parent",
+        "topo_v4_no_hungarian", "topo_v4_no_loo_gate", "topo_v4_k1", "topo_v4_oracle_k3",
+    )
+    ab_ms = [m for m in ab_order if any(k[1] == m for k in jobs["t5"].keys())]
     t6_lines = [
         r"\begin{table}[t]",
         r"\centering",
@@ -551,43 +706,49 @@ def _write_latex_tables(latex_dir: str, jobs: Dict[str, Any], hw: Dict[str, Any]
         r"\textbf{Configuration} & \textbf{IID} & \textbf{Mild} & \textbf{Mod} & \textbf{Sev} & \textbf{Ext} & \textbf{B10 (Ext)} \\",
         r"\midrule",
     ]
-    for m in ("topo_v4", "topo_v4_no_aclm", "topo_v4_no_parent", "topo_v4_k1", "topo_v4_oracle_k3"):
+    for m in ab_ms:
         cols = []
         for r in REGIME_ORDER:
-            v = _stat_vals(jobs["t5"].get((r, m), []), "paper", "mean")
+            v = _stat_vals(jobs["t5"].get((r, m), []), proto, "mean")
             cols.append(f"{np.mean(v):.2f}\\%" if v else "--")
-        eb = _stat_vals(jobs["t5"].get(("extreme", m), []), "paper", "bottom10")
-        t6_lines.append(f"{METHOD_LABELS[m]} & " + " & ".join(cols) + f" & {f'{np.mean(eb):.2f}\\%' if eb else '--'}" + r" \\")
+        eb = _stat_vals(jobs["t5"].get(("extreme", m), []), proto, "bottom10")
+        t6_lines.append(f"{METHOD_LABELS.get(m, m)} & " + " & ".join(cols) + f" & {f'{np.mean(eb):.2f}\\%' if eb else '--'}" + r" \\")
     t6_lines.extend([r"\bottomrule", r"\end{tabular}", r"}", r"\end{table}"])
     open(os.path.join(latex_dir, "table6_ablation_v4.tex"), "w").write("\n".join(t6_lines) + "\n")
 
 
-def _generate_plots(plots_dir: str, jobs: Dict[str, Any], hw: Dict[str, Any]):
+def _generate_plots(plots_dir: str, jobs: Dict[str, Any], hw: Dict[str, Any],
+                    is_baselines_mode: bool = False):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     os.makedirs(plots_dir, exist_ok=True)
+    proto = "open" if is_baselines_mode else "paper"
+    proto_s50 = "open" if is_baselines_mode else "closed"
 
     # Fig 1 & 2: FEMNIST / CIFAR-100 Personalization (2-panel: Mean Acc & Bottom-10%)
+    t1_order = (
+        "fedavg", "fedavg_ft", "fedrs", "fedprox", "multikrum", "scaffold",
+        "fedrep", "fedbabu", "fedrod", "ifca", "ditto", "topo", "topo_v4",
+    )
     for fname, title, data in (
-        ("fig1_femnist_personalization_v4.png", "FEMNIST Personalization (ResNet-9, v4 Suite)", jobs["t1a"]),
-        ("fig2_cifar100_personalization_v4.png", "CIFAR-100 Personalization (ResNet-9, v4 Suite)", jobs["t1b"]),
+        ("fig1_femnist_personalization_v4.png", f"FEMNIST Personalization (ResNet-9, {'Matched Open-Set' if is_baselines_mode else 'v4 Suite'})", jobs["t1a"]),
+        ("fig2_cifar100_personalization_v4.png", f"CIFAR-100 Personalization (ResNet-9, {'Matched Open-Set' if is_baselines_mode else 'v4 Suite'})", jobs["t1b"]),
     ):
         regs = [r for r in REGIME_ORDER if any(k[0] == r for k in data.keys())]
-        ms = [m for m in ("fedavg", "fedprox", "multikrum", "scaffold", "fedrep", "ditto", "topo", "topo_v4")
-              if any(k[1] == m for k in data.keys())]
+        ms = [m for m in t1_order if any(k[1] == m for k in data.keys())]
         if not regs or not ms:
             continue
-        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4), dpi=150)
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.2, 4.6), dpi=150)
         xs = np.arange(len(regs))
         for idx, m in enumerate(ms):
             col = PALETTE[idx % len(PALETTE)]
-            lw = 2.6 if m == "topo_v4" else 1.7
-            means = [float(np.mean(_stat_vals(data.get((r, m), []), "paper", "mean")))
-                     if _stat_vals(data.get((r, m), []), "paper", "mean") else np.nan for r in regs]
-            b10s = [float(np.mean(_stat_vals(data.get((r, m), []), "paper", "bottom10")))
-                    if _stat_vals(data.get((r, m), []), "paper", "bottom10") else np.nan for r in regs]
+            lw = 2.6 if m == "topo_v4" else 1.6
+            means = [float(np.mean(_stat_vals(data.get((r, m), []), proto, "mean")))
+                     if _stat_vals(data.get((r, m), []), proto, "mean") else np.nan for r in regs]
+            b10s = [float(np.mean(_stat_vals(data.get((r, m), []), proto, "bottom10")))
+                    if _stat_vals(data.get((r, m), []), proto, "bottom10") else np.nan for r in regs]
             ax1.plot(xs, means, marker="o", lw=lw, color=col, label=METHOD_LABELS.get(m, m))
             ax2.plot(xs, b10s, marker="s", lw=lw, color=col, label=METHOD_LABELS.get(m, m))
         for ax, yl in ((ax1, "Mean Test Accuracy (%)"), (ax2, "Bottom-10% Tail Fairness (%)")):
@@ -597,13 +758,13 @@ def _generate_plots(plots_dir: str, jobs: Dict[str, Any], hw: Dict[str, Any]):
             ax.grid(True, alpha=0.3)
         ax1.set_title("Mean Accuracy", fontsize=10, fontweight="bold")
         ax2.set_title("Bottom-10% Fairness", fontsize=10, fontweight="bold")
-        ax2.legend(ncol=4, fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(-0.1, -0.14))
+        ax2.legend(ncol=min(5, len(ms)), fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(-0.1, -0.14))
         fig.suptitle(title, fontsize=11, fontweight="bold")
         fig.tight_layout()
         fig.savefig(os.path.join(plots_dir, fname), bbox_inches="tight")
         plt.close(fig)
 
-    # Fig 3: Byzantine 2x2 Robustness
+    # Fig 3: Byzantine 2x2 Robustness (only if Track 2 exists)
     t2 = jobs["t2"]
     atks = [a for a in ATTACK_ORDER if any(k[0] == a for k in t2.keys())]
     rates = sorted({k[1] for k in t2.keys()})
@@ -633,26 +794,27 @@ def _generate_plots(plots_dir: str, jobs: Dict[str, Any], hw: Dict[str, Any]):
     # Fig 4: 50-Client Scale
     t3 = jobs["t3"]
     s50_regs = [r for r in ("moderate", "severe") if any(k[0] == r for k in t3.keys())]
-    s50_m = [m for m in ("FedAvg", "FedRep", "Ditto", "FedHEP v2", "FedHEP v4")
+    s50_m = [m for m in ("FedAvg", "FedAvg-FT", "FedRep", "FedRoD", "IFCA", "Ditto", "FedHEP v2", "FedHEP v4")
              if any(k[1] == m for k in t3.keys())]
     if s50_regs and s50_m:
-        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.3), dpi=150)
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.4), dpi=150)
         xs = np.arange(len(s50_regs))
         w = 0.78 / max(1, len(s50_m))
         for idx, m in enumerate(s50_m):
             off = xs + (idx - (len(s50_m) - 1) / 2) * w
-            means = [float(np.mean(_stat_vals(t3.get((r, m), []), "closed", "mean")))
-                     if _stat_vals(t3.get((r, m), []), "closed", "mean") else 0.0 for r in s50_regs]
-            b10s = [float(np.mean(_stat_vals(t3.get((r, m), []), "closed", "bottom10")))
-                    if _stat_vals(t3.get((r, m), []), "closed", "bottom10") else 0.0 for r in s50_regs]
-            ax1.bar(off, means, w * 0.92, label=m, color=PALETTE[idx % len(PALETTE)])
-            ax2.bar(off, b10s, w * 0.92, label=m, color=PALETTE[idx % len(PALETTE)])
-        for ax, ttl in ((ax1, "Mean Accuracy (Closed-Set %)"), (ax2, "Bottom-10% Fairness (Closed-Set %)")):
+            means = [float(np.mean(_stat_vals(t3.get((r, m), []), proto_s50, "mean")))
+                     if _stat_vals(t3.get((r, m), []), proto_s50, "mean") else 0.0 for r in s50_regs]
+            b10s = [float(np.mean(_stat_vals(t3.get((r, m), []), proto_s50, "bottom10")))
+                    if _stat_vals(t3.get((r, m), []), proto_s50, "bottom10") else 0.0 for r in s50_regs]
+            ax1.bar(off, means, w * 0.92, label=METHOD_LABELS.get(m, m), color=PALETTE[idx % len(PALETTE)])
+            ax2.bar(off, b10s, w * 0.92, label=METHOD_LABELS.get(m, m), color=PALETTE[idx % len(PALETTE)])
+        lbl = "Open-Set" if is_baselines_mode else "Closed-Set"
+        for ax, ttl in ((ax1, f"Mean Accuracy ({lbl} %)"), (ax2, f"Bottom-10% Fairness ({lbl} %)")):
             ax.set_xticks(xs)
             ax.set_xticklabels([REGIME_LABELS[r] for r in s50_regs], fontsize=9)
             ax.set_title(ttl, fontsize=10, fontweight="bold")
             ax.grid(True, axis="y", alpha=0.3)
-        ax2.legend(ncol=3, fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(-0.1, -0.14))
+        ax2.legend(ncol=4, fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(-0.1, -0.14))
         fig.suptitle("50-Client Scalability (Cp=0.20, R=40)", fontsize=11, fontweight="bold")
         fig.tight_layout()
         fig.savefig(os.path.join(plots_dir, "fig4_scale50_v4.png"), bbox_inches="tight")
@@ -661,30 +823,30 @@ def _generate_plots(plots_dir: str, jobs: Dict[str, Any], hw: Dict[str, Any]):
     # Fig 5: Edge Profile + MobileNetV3
     t4_mn = jobs["t4_mn"]
     if hw.get("b32", {}).get("mobilenetv3") or t4_mn:
-        fig, axes = plt.subplots(1, 3, figsize=(12.5, 4.2), dpi=150)
+        fig, axes = plt.subplots(1, 3, figsize=(13.2, 4.3), dpi=150)
         mn_hw = hw.get("b32", {}).get("mobilenetv3", {})
         if mn_hw:
-            ms_hw = [m for m in ("FedAvg", "FedRep", "Ditto", "FedHEP v2", "FedHEP v4") if m in mn_hw]
+            ms_hw = [m for m in ("FedAvg", "FedBABU", "FedRep", "FedRoD", "IFCA (K=3)", "Ditto", "FedHEP v4") if m in mn_hw]
             axes[0].bar(ms_hw, [mn_hw[m]["measured_peak_vram_mb"] for m in ms_hw], color=PALETTE[:len(ms_hw)])
             axes[0].set_title("MobileNetV3 Peak VRAM (MB)", fontsize=9.5, fontweight="bold")
-            axes[0].tick_params(axis="x", rotation=25, labelsize=8)
+            axes[0].tick_params(axis="x", rotation=25, labelsize=7.5)
             axes[1].bar(ms_hw, [mn_hw[m]["latency_ms"] for m in ms_hw], color=PALETTE[:len(ms_hw)])
             axes[1].set_title("MobileNetV3 Latency (ms/batch)", fontsize=9.5, fontweight="bold")
-            axes[1].tick_params(axis="x", rotation=25, labelsize=8)
+            axes[1].tick_params(axis="x", rotation=25, labelsize=7.5)
         mn_regs = [r for r in ("moderate", "extreme") if any(k[0] == r for k in t4_mn.keys())]
-        mn_m = [m for m in ("fedavg", "ditto", "topo", "topo_v4") if any(k[1] == m for k in t4_mn.keys())]
+        mn_m = [m for m in ("fedavg", "fedavg_ft", "fedrs", "fedrod", "ditto", "topo", "topo_v4") if any(k[1] == m for k in t4_mn.keys())]
         if mn_regs and mn_m:
             xs = np.arange(len(mn_regs))
             w = 0.78 / max(1, len(mn_m))
             for idx, m in enumerate(mn_m):
-                ys = [float(np.mean(_stat_vals(t4_mn.get((r, m), []), "paper", "mean")))
-                      if _stat_vals(t4_mn.get((r, m), []), "paper", "mean") else 0.0 for r in mn_regs]
+                ys = [float(np.mean(_stat_vals(t4_mn.get((r, m), []), proto, "mean")))
+                      if _stat_vals(t4_mn.get((r, m), []), proto, "mean") else 0.0 for r in mn_regs]
                 axes[2].bar(xs + (idx - (len(mn_m) - 1) / 2) * w, ys, w * 0.92,
                             label=METHOD_LABELS.get(m, m), color=PALETTE[idx % len(PALETTE)])
             axes[2].set_xticks(xs)
             axes[2].set_xticklabels([REGIME_LABELS[r] for r in mn_regs], fontsize=8.5)
             axes[2].set_title("MobileNetV3 CIFAR-100 Acc (%)", fontsize=9.5, fontweight="bold")
-            axes[2].legend(fontsize=7.5)
+            axes[2].legend(fontsize=7)
         for ax in axes:
             ax.grid(True, axis="y", alpha=0.3)
         fig.tight_layout()
@@ -694,23 +856,28 @@ def _generate_plots(plots_dir: str, jobs: Dict[str, Any], hw: Dict[str, Any]):
     # Fig 6: Ablation
     t5 = jobs["t5"]
     ab_regs = [r for r in REGIME_ORDER if any(k[0] == r for k in t5.keys())]
-    ab_m = [m for m in ("topo_v4", "topo_v4_no_aclm", "topo_v4_no_parent", "topo_v4_k1", "topo_v4_oracle_k3")
-            if any(k[1] == m for k in t5.keys())]
+    ab_m = [
+        m for m in (
+            "topo_v4", "topo_v4_no_aclm", "topo_v4_no_parent",
+            "topo_v4_no_hungarian", "topo_v4_no_loo_gate", "topo_v4_k1", "topo_v4_oracle_k3",
+        )
+        if any(k[1] == m for k in t5.keys())
+    ]
     if ab_regs and ab_m:
-        fig, ax = plt.subplots(figsize=(9.5, 4.4), dpi=150)
+        fig, ax = plt.subplots(figsize=(10.5, 4.5), dpi=150)
         xs = np.arange(len(ab_regs))
         w = 0.78 / max(1, len(ab_m))
         for idx, m in enumerate(ab_m):
-            ys = [float(np.mean(_stat_vals(t5.get((r, m), []), "paper", "mean")))
-                  if _stat_vals(t5.get((r, m), []), "paper", "mean") else 0.0 for r in ab_regs]
+            ys = [float(np.mean(_stat_vals(t5.get((r, m), []), proto, "mean")))
+                  if _stat_vals(t5.get((r, m), []), proto, "mean") else 0.0 for r in ab_regs]
             ax.bar(xs + (idx - (len(ab_m) - 1) / 2) * w, ys, w * 0.92,
-                   label=METHOD_LABELS[m], color=PALETTE[idx % len(PALETTE)])
+                   label=METHOD_LABELS.get(m, m), color=PALETTE[idx % len(PALETTE)])
         ax.set_xticks(xs)
         ax.set_xticklabels([REGIME_LABELS[r] for r in ab_regs], fontsize=8.5)
         ax.set_ylabel("Accuracy (%)", fontsize=9)
         ax.set_title("CIFAR-100 Ablation & Coalition Valuation (FedHEP v4)", fontsize=10, fontweight="bold")
         ax.grid(True, axis="y", alpha=0.3)
-        ax.legend(ncol=3, fontsize=8, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.12))
+        ax.legend(ncol=4, fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.12))
         fig.tight_layout()
         fig.savefig(os.path.join(plots_dir, "fig6_ablation_v4.png"), bbox_inches="tight")
         plt.close(fig)
@@ -729,44 +896,73 @@ def main() -> Dict[str, Any]:
     hw = json.load(open(hw_path)) if os.path.exists(hw_path) else {}
     pub = _load_published_paper()
 
+    observed_methods = {
+        m for bucket in ("t1a", "t1b", "t3", "t4_mn", "t5")
+        for (_, m) in jobs[bucket].keys()
+    }
+    new_markers = {
+        "fedavg_ft", "fedrs", "fedbabu", "fedrod", "ifca",
+        "FedAvg-FT", "FedRoD", "IFCA", "topo_v4_no_hungarian", "topo_v4_no_loo_gate",
+    }
+    is_baselines_mode = (
+        os.environ.get("FEDHEP_SUITE") == "paper_v4_baselines"
+        or (not jobs["t2"] and bool(observed_methods & new_markers))
+    )
+
+    title_hdr = (
+        "# No-Defense Reviewer-Baselines FedHEP v4 Suite — Consolidated Results\n"
+        if is_baselines_mode
+        else "# Paper-Matched FedHEP v4 Experiment Suite — Consolidated Results\n"
+    )
     md_lines = [
-        "# Paper-Matched FedHEP v4 Experiment Suite — Consolidated Results\n",
+        title_hdr,
         f"- Output Root: `{out_root}`",
         "",
     ]
-    master: Dict[str, Any] = {"out_root": out_root}
+    master: Dict[str, Any] = {"out_root": out_root, "is_baselines_mode": is_baselines_mode}
 
     if jobs["t1a"]:
-        lines, s1a = _build_pers_markdown(jobs["t1a"], "Track 1A — FEMNIST Personalization (Table 1A)", pub, "femnist_personalization")
+        lines, s1a = _build_pers_markdown(
+            jobs["t1a"], "Track 1A — FEMNIST Personalization (Table 1A)", pub, "femnist_personalization",
+            is_baselines_mode=is_baselines_mode,
+        )
         md_lines.extend(lines)
         master["t1a_femnist"] = s1a
     if jobs["t1b"]:
-        lines, s1b = _build_pers_markdown(jobs["t1b"], "Track 1B — CIFAR-100 Personalization (Table 1B)", pub, "cifar100_personalization")
+        lines, s1b = _build_pers_markdown(
+            jobs["t1b"], "Track 1B — CIFAR-100 Personalization (Table 1B)", pub, "cifar100_personalization",
+            is_baselines_mode=is_baselines_mode,
+        )
         md_lines.extend(lines)
         master["t1b_cifar100"] = s1b
-    if jobs["t2"]:
+    if jobs["t2"] and not is_baselines_mode:
         lines, s2 = _build_byz_markdown(jobs["t2"], pub)
         md_lines.extend(lines)
         master["t2_byzantine"] = s2
     if jobs["t3"]:
-        lines, s3 = _build_scale50_markdown(jobs["t3"], pub)
+        lines, s3 = _build_scale50_markdown(jobs["t3"], pub, is_baselines_mode=is_baselines_mode)
         md_lines.extend(lines)
         master["t3_scale50"] = s3
     if hw or jobs["t4_mn"]:
-        lines, s4 = _build_edge_markdown(hw, jobs["t4_mn"], pub)
+        lines, s4 = _build_edge_markdown(hw, jobs["t4_mn"], pub, is_baselines_mode=is_baselines_mode)
         md_lines.extend(lines)
         master["t4_edge"] = s4
     if jobs["t5"]:
-        lines, s5 = _build_ablation_markdown(jobs["t5"])
+        lines, s5 = _build_ablation_markdown(jobs["t5"], is_baselines_mode=is_baselines_mode)
         md_lines.extend(lines)
         master["t5_ablation"] = s5
+
+    diag_lines, diag_summary = _build_diagnostics_markdown(jobs)
+    if diag_lines:
+        md_lines.extend(diag_lines)
+        master["diagnostics"] = diag_summary
 
     md_text = "\n".join(md_lines) + "\n"
     open(os.path.join(tables_dir, "PAPER_V4_RESULTS.md"), "w").write(md_text)
     open(os.path.join(tables_dir, "paper_v4_master.json"), "w").write(json.dumps(master, indent=2))
-    _write_latex_tables(latex_dir, jobs, hw)
+    _write_latex_tables(latex_dir, jobs, hw, is_baselines_mode=is_baselines_mode)
     try:
-        _generate_plots(plots_dir, jobs, hw)
+        _generate_plots(plots_dir, jobs, hw, is_baselines_mode=is_baselines_mode)
     except Exception as e:
         print(f"[warn] plotting skipped: {e}")
 

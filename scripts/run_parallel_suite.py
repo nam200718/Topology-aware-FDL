@@ -41,7 +41,12 @@ TASKS_OUT_DIR = os.path.join(RUN_DIR, "tasks")
 PID_FILE = os.path.join(RUN_DIR, "orchestrator.pid")
 SUMMARY_MD_PATH = os.path.join(RUN_DIR, "SUMMARY_REPORT.md")
 _suite_env = os.environ.get("FEDHEP_SUITE", "")
-_default_pickup = "results_paper_v4_pickup.tar.gz" if _suite_env == "paper_v4" else "results_5090_pickup.tar.gz"
+if _suite_env == "paper_v4_baselines":
+    _default_pickup = "results_paper_v4_baselines_pickup.tar.gz"
+elif _suite_env == "paper_v4":
+    _default_pickup = "results_paper_v4_pickup.tar.gz"
+else:
+    _default_pickup = "results_5090_pickup.tar.gz"
 PICKUP_ARCHIVE_PATH = os.path.join(_project_root, "outputs", _default_pickup)
 
 
@@ -87,6 +92,9 @@ def build_task_catalog(
         return build_catalog(data_dir=data_dir, seeds=seeds, phases=tiers, fast=fast_mode)
     if suite == "paper_v4":
         from scripts.paper_v4_catalog import build_catalog
+        return build_catalog(data_dir=data_dir, seeds=seeds, tracks=tiers, fast=fast_mode)
+    if suite == "paper_v4_baselines":
+        from scripts.paper_v4_baselines_catalog import build_catalog
         return build_catalog(data_dir=data_dir, seeds=seeds, tracks=tiers, fast=fast_mode)
     tasks: List[Dict[str, Any]] = []
 
@@ -217,7 +225,7 @@ def execute_worker_task(task_json_str: str, device: str, heartbeat_file: str):
             torch.set_num_threads(max(1, int(os.environ["OMP_NUM_THREADS"])))
         except Exception:
             pass
-    if os.environ.get("FEDHEP_SUITE") in ("resnet9", "paper_v4"):
+    if os.environ.get("FEDHEP_SUITE") in ("resnet9", "paper_v4", "paper_v4_baselines"):
         import torch
         if hasattr(torch.backends, "cuda") and hasattr(torch.backends.cuda, "matmul"):
             torch.backends.cuda.matmul.allow_tf32 = False
@@ -467,7 +475,7 @@ def generate_summary_and_bundle(state_db: Dict[str, Any]):
     suite = os.environ.get("FEDHEP_SUITE")
 
     # Merge any completed scale50 runs (skip for isolated ResNet-9 / Paper v4 suite runs)
-    if suite not in ("resnet9", "paper_v4"):
+    if suite not in ("resnet9", "paper_v4", "paper_v4_baselines"):
         try:
             from scripts.run_scale_50clients import merge as merge_scale50
             if glob.glob(os.path.join(_project_root, "outputs", "scale50", "seed*_alpha*.json")):
@@ -475,12 +483,12 @@ def generate_summary_and_bundle(state_db: Dict[str, Any]):
         except Exception:
             pass
 
-    if suite == "paper_v4":
+    if suite in ("paper_v4", "paper_v4_baselines"):
         try:
             from scripts.aggregate_paper_v4_results import main as agg_paper_v4
             agg_paper_v4()
         except Exception as e:
-            print(f"[warn] paper_v4 aggregation skipped: {e}", flush=True)
+            print(f"[warn] {suite} aggregation skipped: {e}", flush=True)
     else:
         try:
             from scripts.aggregate_resnet9_results import main as agg_resnet9
@@ -546,8 +554,9 @@ def generate_summary_and_bundle(state_db: Dict[str, Any]):
     os.makedirs(os.path.dirname(PICKUP_ARCHIVE_PATH), exist_ok=True)
     with tarfile.open(PICKUP_ARCHIVE_PATH, "w:gz") as tar:
         if os.path.exists(RUN_DIR):
-            tar.add(RUN_DIR, arcname="paper_v4_run" if suite == "paper_v4" else "5090_run")
-        if suite == "paper_v4":
+            arc = f"{suite}_run" if suite in ("paper_v4", "paper_v4_baselines") else "5090_run"
+            tar.add(RUN_DIR, arcname=arc)
+        if suite in ("paper_v4", "paper_v4_baselines"):
             extra_files = [os.environ.get("FEDHEP_OUT_ROOT", "")]
         else:
             extra_files = [

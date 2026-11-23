@@ -90,6 +90,12 @@ def _extract_method_result(engine, rounds: int, elapsed_s: float) -> Dict[str, A
         )
         if hasattr(engine, "trust_tracker"):
             out["isolated_clients"] = int(isolated)
+    diag = {}
+    for k in ("cluster_churn_mean", "num_recluster_events", "cluster_churn_per_round", "loo_parent_active_rate", "mean_simplex_alpha"):
+        if k in final:
+            diag[k] = final[k]
+    if diag:
+        out["diagnostics"] = diag
     return out
 
 

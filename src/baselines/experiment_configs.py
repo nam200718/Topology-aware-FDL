@@ -132,6 +132,46 @@ METHODS = [
         "description": "Federated representation learning with persistent private classifier head (Collins et al., 2021)",
     },
     {
+        "id": "fedavg_ft",
+        "label": "FedAvg-FT",
+        "topo": "star",
+        "pers": "fedavg_ft",
+        "params": {"ft_epochs": 3},
+        "description": "FedAvg with per-client local fine-tuning at evaluation",
+    },
+    {
+        "id": "fedrs",
+        "label": "FedRS",
+        "topo": "star",
+        "pers": "fedrs",
+        "params": {"fedrs_alpha": 0.5},
+        "description": "Federated Learning with Restricted Softmax (Li & Zhan, KDD 2021)",
+    },
+    {
+        "id": "fedbabu",
+        "label": "FedBABU",
+        "topo": "star",
+        "pers": "fedbabu",
+        "params": {"babu_finetune_epochs": 3},
+        "description": "Body-only federated training with frozen random head and deployment fine-tuning (Oh et al., ICLR 2022)",
+    },
+    {
+        "id": "fedrod",
+        "label": "FedRoD",
+        "topo": "star",
+        "pers": "fedrod",
+        "params": {},
+        "description": "Dual generic (Balanced Softmax) + personalized residual head FL (Chen & Chao, ICLR 2022)",
+    },
+    {
+        "id": "ifca",
+        "label": "IFCA",
+        "topo": "star",
+        "pers": "ifca",
+        "params": {"num_clusters": 3},
+        "description": "Iterative Federated Clustering Algorithm with K=3 cluster models (Ghosh et al., NeurIPS 2020)",
+    },
+    {
         "id": "topo",
         "label": "Proposed Topo (FedHEP)",
         "topo": "hierarchical_ensemble",
@@ -224,6 +264,28 @@ METHODS = [
         "description": "Cluster Valuation (v4): Theoretical Pareto upper bound via ground-truth label distribution clustering",
     },
     {
+        "id": "topo_v4_no_hungarian",
+        "label": "FedHEP v4 (w/o Hungarian)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_hungarian_recluster": False,
+        },
+        "description": "Ablation (v4): Disable Hungarian cluster-ID alignment across re-clustering steps",
+    },
+    {
+        "id": "topo_v4_no_loo_gate",
+        "label": "FedHEP v4 (w/o LOO Gate)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_loo_parent_gate": False,
+        },
+        "description": "Ablation (v4): Disable Leave-One-Out parent-tier separability gate",
+    },
+    {
         "id": "topo_legacy",
         "label": "FedHEP (Legacy v1)",
         "topo": "hierarchical_ensemble",
@@ -312,6 +374,23 @@ PAPER_V4_PERSONALIZATION_METHODS = ["fedavg", "fedprox", "multikrum", "scaffold"
 PAPER_V4_BYZANTINE_METHODS = ["fedavg", "multikrum", "ditto", "topo_v4_defended"]
 PAPER_V4_ABLATION_METHODS = ["topo_v4", "topo_v4_no_aclm", "topo_v4_no_parent", "topo_v4_k1", "topo_v4_oracle_k3"]
 
+# Reviewer-recommended no-defense baselines suite subsets (FEDHEP_SUITE=paper_v4_baselines)
+PAPER_V4_BASELINES_METHODS = [
+    "fedavg", "fedavg_ft", "fedrs", "fedrep", "fedbabu", "fedrod", "ifca", "ditto", "topo_v4"
+]
+PAPER_V4_BASELINES_MOBILENET_METHODS = [
+    "fedavg", "fedavg_ft", "fedrs", "fedrod", "ditto", "topo_v4"
+]
+PAPER_V4_BASELINES_ABLATION_METHODS = [
+    "topo_v4",
+    "topo_v4_no_aclm",
+    "topo_v4_no_parent",
+    "topo_v4_no_hungarian",
+    "topo_v4_no_loo_gate",
+    "topo_v4_k1",
+    "topo_v4_oracle_k3",
+]
+
 # ============================================================
 # HETEROGENEITY REGIMES (5 Dirichlet concentration levels)
 # ============================================================
@@ -355,6 +434,10 @@ def get_method_meta(method_id: str) -> Dict[str, Any]:
         "v4_no_parent": "topo_v4_no_parent",
         "v4_k1": "topo_v4_k1",
         "v4_oracle_k3": "topo_v4_oracle_k3",
+        "v4_no_hungarian": "topo_v4_no_hungarian",
+        "v4_no_loo_gate": "topo_v4_no_loo_gate",
+        "fedavg-ft": "fedavg_ft",
+        "fedavgft": "fedavg_ft",
         "fedhep_defended": "topo_defended",
         "fedhep-defended": "topo_defended",
         "fed_hep_defended": "topo_defended",
@@ -462,7 +545,9 @@ def create_personalization_config(
         for k, v in method["params"].items():
             if k in (
                 "fedprox_mu", "ditto_lambda", "krum_num_selected", "krum_num_byzantine",
-                "fedrep_head_epochs", "active_class_loss_mask", "active_class_inference_mask",
+                "fedrep_head_epochs", "fedrs_alpha", "ft_epochs", "babu_finetune_epochs",
+                "babu_finetune_steps", "num_clusters",
+                "active_class_loss_mask", "active_class_inference_mask",
                 "enable_parent_head", "total_local_steps", "high_cardinality_two_stage",
                 "ensemble_distillation", "distillation_lambda", "head_training_schedule",
                 "s_afr_enabled", "dynamic_temperature", "binomial_anchor_min",
@@ -483,6 +568,8 @@ def create_personalization_config(
         topo_params["num_clusters"] = method.get("params", {}).get("num_clusters", 3)
         topo_params["cluster_method"] = method.get("params", {}).get("cluster_method", "update_similarity")
         topo_params["defense_mode"] = method.get("params", {}).get("defense_mode", "none")
+    elif method["id"] == "ifca":
+        topo_params["num_clusters"] = method.get("params", {}).get("num_clusters", 3)
 
     config = BaselineSimulationConfig(
         experiment_name=exp_name,

@@ -17,13 +17,15 @@ class SimpleCNN(nn.Module):
         self.fc1 = nn.Linear(self.fc_input_dim, 128)
         self.fc2 = nn.Linear(128, num_classes)
 
-    def forward(self, x):
+    def extract_features(self, x):
         x = self.pool(F.relu(self.conv1(x)))
         x = self.pool(F.relu(self.conv2(x)))
         x = x.view(-1, self.fc_input_dim)
-        x = F.relu(self.fc1(x))
-        x = self.fc2(x)
-        return x
+        return F.relu(self.fc1(x))
+
+    def forward(self, x):
+        features = self.extract_features(x)
+        return self.fc2(features)
 
 
 class MultiHeadSimpleCNN(nn.Module):

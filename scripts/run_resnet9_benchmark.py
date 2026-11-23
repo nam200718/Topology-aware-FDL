@@ -37,6 +37,7 @@ if _project_root not in sys.path:
 
 from src.core.model import ResNet9
 from src.core.loss import compute_normalized_entropy_r_skew, compute_dynamic_binomial_loss_weights
+from src.core.updater import solve_exact_nll_simplex
 from src.experiments.builder import detect_device
 from scripts import run_scale_50clients as S
 from src.utils import efficiency as EFF
@@ -61,7 +62,10 @@ V3_DEFAULT = dict(extra_head=4, la_tau=1.0, fit_alpha=True, gate=0.05, cached=Tr
 METHODS = {
     # baselines
     "FedAvg":            ("FedAvg", {}),
+    "FedAvg-FT":         ("FedAvg_FT", {}),
     "FedRep":            ("FedRep", {}),
+    "FedRoD":            ("FedRoD", {}),
+    "IFCA":              ("IFCA", {"num_clusters": 3}),
     "Ditto":             ("Ditto", {}),
     # fairness controls: baseline receives the same non-HEP-specific upgrades (bn_eval=False fix)
     "FedRep+cached":     ("FedRep", dict(extra_head=0, la_tau=0.0, bn_eval=False)),
@@ -547,6 +551,7 @@ def run_fedhep_v4(c, name="FedHEP v4", num_clusters=5, blend_mode="nll_simplex",
     seen, last = np.zeros(n, dtype=int), np.zeros(n, dtype=int)
     all_client_deltas = {}
     parent_on, gap_log, own_sim_log = True, [], []
+    churn_log, gate_log = [], []
 
     loss_w, w_cls_list = [], []
     for cid in range(n):
@@ -563,6 +568,9 @@ def run_fedhep_v4(c, name="FedHEP v4", num_clusters=5, blend_mode="nll_simplex",
         else:
             cnt_t = torch.tensor(cnt, dtype=torch.float32, device=dev)
             w_cls_list.append(S.compute_class_frequency_weights(cnt_t, c.masks[cid], gamma=0.5))
+
+    use_inline_exact = (blend_mode == "nll_simplex")
+    collab_epochs = E if use_inline_exact else max(1, E - 1)
 
     for r in range(a.rounds):
         bb_sd = bb.state_dict()
@@ -582,6 +590,7 @@ def run_fedhep_v4(c, name="FedHEP v4", num_clusters=5, blend_mode="nll_simplex",
 
             mask, w_cls = c.masks[cid], w_cls_list[cid]
             lam_r, lam_p, lam_l = loss_w[cid]
+            prior_vec = torch.tensor([lam_l, lam_p if parent_on else 0.0, lam_r], dtype=torch.float32, device=dev)
             if not parent_on:
                 lam_r, lam_p = lam_r + lam_p, 0.0
 
@@ -593,23 +602,31 @@ def run_fedhep_v4(c, name="FedHEP v4", num_clusters=5, blend_mode="nll_simplex",
             opt = S._sgd(list(lb.parameters()) + list(lr_.parameters()) + list(lp_.parameters()) + list(ll_.parameters()), dev)
             loader = c.loader(cid)
 
-            # ---- Stage 1: collaborative epochs (backbone + root + parent + local jointly, unweighted ACLM, no KD)
-            for _ in range(collab_epochs):
+            # ---- Stage 1: collaborative epochs (inline-caches detached penultimate features on final epoch)
+            inline_feats, inline_labs = [], []
+            for ep in range(collab_epochs):
+                capture = use_inline_exact and (ep == collab_epochs - 1)
                 for x, y in loader:
                     if x.size(0) <= 1:
                         continue
                     opt.zero_grad(set_to_none=True)
                     f = lb.extract_features(x)
+                    if capture:
+                        inline_feats.append(f.detach())
+                        inline_labs.append(y)
                     loss = lam_r * crit(lr_(f), y) + lam_l * F.cross_entropy(S._masked(ll_(f), mask), y, weight=w_cls)
                     if parent_on:
                         loss = loss + lam_p * F.cross_entropy(S._masked(lp_(f), mask), y, weight=w_cls)
                     loss.backward()
                     opt.step()
 
-            # ---- Stage 2: frozen-backbone specialization on cached training features (bn_eval=False)
+            # ---- Stage 2: frozen-backbone specialization on cached features (bn_eval=False)
             for p_bb in lb.parameters():
                 p_bb.requires_grad_(False)
-            H, Y = _cache(lb, loader, dev, bn_eval=False)
+            if use_inline_exact and inline_feats:
+                H, Y = torch.cat(inline_feats, 0), torch.cat(inline_labs, 0)
+            else:
+                H, Y = _cache(lb, loader, dev, bn_eval=False)
             ol = S._sgd(ll_.parameters(), dev)
             _train_head_cached(ll_, ol, H, Y, 1, a.batch_size, scale=lam_l, mask=mask, weight=w_cls)
             for p_bb in lb.parameters():
@@ -630,7 +647,9 @@ def run_fedhep_v4(c, name="FedHEP v4", num_clusters=5, blend_mode="nll_simplex",
                     Ln, Pn, Rn = Lh / sl, Ph / sp, Rh / sr
 
                 if blend_mode == "nll_simplex":
-                    alphas[cid] = _solve_nll_simplex(Ln, Pn, Rn, Y, mask, parent_on=parent_on)
+                    alphas[cid] = solve_exact_nll_simplex(
+                        Ln, Pn, Rn, Y, mask.unsqueeze(0), parent_on=parent_on, prior=prior_vec
+                    )
                 else:
                     with torch.no_grad():
                         scores = -torch.stack([
@@ -659,6 +678,9 @@ def run_fedhep_v4(c, name="FedHEP v4", num_clusters=5, blend_mode="nll_simplex",
                 raw_k = AgglomerativeClustering(n_clusters=num_clusters, metric="precomputed",
                                                 linkage="average").fit_predict(d_mat)
                 matched_k = _match_cluster_labels(cl_of, obs, raw_k, num_clusters) if (hungarian and r > 0) else list(raw_k)
+                if r > 0 and obs:
+                    churn = sum(1 for cc, lk in zip(obs, matched_k) if cl_of[cc] != int(lk)) / float(len(obs))
+                    churn_log.append(churn)
                 for cc, lk in zip(obs, matched_k):
                     cl_of[cc] = int(lk)
                 gap, own_sim = _loo_cluster_separability(mat, np.array(matched_k), num_clusters)
@@ -668,6 +690,7 @@ def run_fedhep_v4(c, name="FedHEP v4", num_clusters=5, blend_mode="nll_simplex",
                     parent_on = gap > 0.0
             except Exception:
                 pass
+        gate_log.append(bool(parent_on))
         if (r + 1) % 10 == 0:
             S._log(f"    {name} round {r + 1}/{a.rounds}  parent={'on' if parent_on else 'off'}")
 
@@ -702,8 +725,208 @@ def run_fedhep_v4(c, name="FedHEP v4", num_clusters=5, blend_mode="nll_simplex",
         "parent_on_final": bool(parent_on),
         "gate_gaps": gap_log,
         "loo_own_sims": own_sim_log,
+        "cluster_churn_mean": round(float(np.mean(churn_log)), 4) if churn_log else 0.0,
+        "loo_parent_active_rate": round(float(np.mean(gate_log)), 4) if gate_log else 1.0,
+        "mean_simplex_alpha": [round(float(x), 4) for x in torch.stack(alphas).mean(dim=0).cpu().tolist()],
     }
     return c.evaluate(blend), extra
+
+
+# ---------------------------------------------------------------- Track 3 baselines (FedAvg-FT, FedRoD, IFCA)
+def run_fedavg_ft(c):
+    """FedAvg rounds + per-client E-epoch fine-tuning on a local copy at evaluation."""
+    a, dev = c.a, c.device
+    rng, crit = c.new_rng(), nn.CrossEntropyLoss()
+    g = ResNet9(in_channels=3, num_classes=c.nc).to(dev)
+    m = ResNet9(in_channels=3, num_classes=c.nc).to(dev)
+    for r in range(a.rounds):
+        _hb(c, "FedAvg-FT", r + 1)
+        g_sd = g.state_dict()
+        acc = S.StateAccumulator()
+        for cid in rng.choice(a.clients, a.clients_per_round, replace=False):
+            _hb(c, "FedAvg-FT", r + 1, int(cid))
+            m.load_state_dict(g_sd)
+            m.train()
+            opt = S._sgd(m.parameters(), dev)
+            loader = c.loader(cid)
+            for _ in range(a.local_epochs):
+                for x, y in loader:
+                    if x.size(0) <= 1:
+                        continue
+                    opt.zero_grad(set_to_none=True)
+                    crit(m(x), y).backward()
+                    opt.step()
+            acc.add(m.state_dict())
+        g.load_state_dict(acc.mean())
+
+    g_sd = g.state_dict()
+    ft_sds = {}
+    for cid in range(a.clients):
+        m.load_state_dict(g_sd)
+        m.train()
+        opt = S._sgd(m.parameters(), dev)
+        loader = c.loader(cid)
+        for _ in range(a.local_epochs):
+            for x, y in loader:
+                if x.size(0) <= 1:
+                    continue
+                opt.zero_grad(set_to_none=True)
+                crit(m(x), y).backward()
+                opt.step()
+        ft_sds[cid] = {k: v.detach().clone() for k, v in m.state_dict().items()}
+
+    loaded_cid = [-1]
+
+    def eval_fn(cid, x):
+        if loaded_cid[0] != cid:
+            m.load_state_dict(ft_sds[cid])
+            m.eval()
+            loaded_cid[0] = cid
+        return m(x)
+
+    return c.evaluate(eval_fn), {}
+
+
+def run_fedrod(c):
+    """FedRoD (ICLR 2022) on N=50 partial participation."""
+    a, dev = c.a, c.device
+    rng = c.new_rng()
+    g = ResNet9(in_channels=3, num_classes=c.nc).to(dev)
+    lb = ResNet9(in_channels=3, num_classes=c.nc).to(dev)
+    p_heads = [nn.Linear(256, c.nc).to(dev) for _ in range(a.clients)]
+    for ph in p_heads:
+        with torch.no_grad():
+            ph.weight.zero_()
+            ph.bias.zero_()
+
+    log_priors = []
+    for cid in range(a.clients):
+        labs = c.train.labels[c.tr_splits[cid]].cpu().numpy()
+        cnt = torch.tensor(np.bincount(labs, minlength=c.nc), dtype=torch.float32, device=dev)
+        lp = torch.where(cnt > 0, torch.log(cnt.clamp(min=1.0)), torch.full_like(cnt, -1e9)).unsqueeze(0)
+        log_priors.append(lp)
+
+    for r in range(a.rounds):
+        _hb(c, "FedRoD", r + 1)
+        g_sd = g.state_dict()
+        acc = S.StateAccumulator()
+        for cid in rng.choice(a.clients, a.clients_per_round, replace=False):
+            cid = int(cid)
+            _hb(c, "FedRoD", r + 1, cid)
+            lb.load_state_dict(g_sd)
+            lb.train()
+            ph = p_heads[cid].train()
+            opt = S._sgd(list(lb.parameters()) + list(ph.parameters()), dev)
+            loader = c.loader(cid)
+            lp = log_priors[cid]
+            for _ in range(a.local_epochs):
+                for x, y in loader:
+                    if x.size(0) <= 1:
+                        continue
+                    opt.zero_grad(set_to_none=True)
+                    h = lb.extract_features(x)
+                    z_g = lb.fc2(h)
+                    loss_g = F.cross_entropy(z_g + lp, y)
+                    z_p = ph(h.detach())
+                    loss_p = F.cross_entropy(z_g.detach() + z_p, y)
+                    (loss_g + loss_p).backward()
+                    opt.step()
+            acc.add(lb.state_dict())
+        g.load_state_dict(acc.mean())
+        if (r + 1) % 10 == 0:
+            S._log(f"    FedRoD round {r + 1}/{a.rounds}")
+
+    g.eval()
+    [ph.eval() for ph in p_heads]
+
+    def eval_fn(cid, x):
+        h = g.extract_features(x)
+        return g.fc2(h) + p_heads[cid](h)
+
+    return c.evaluate(eval_fn), {}
+
+
+def run_ifca(c, num_clusters: int = 3):
+    """IFCA (NeurIPS 2020) on N=50 partial participation."""
+    a, dev = c.a, c.device
+    rng, crit = c.new_rng(), nn.CrossEntropyLoss()
+    clus_sds = [
+        {k: v.detach().clone() for k, v in ResNet9(in_channels=3, num_classes=c.nc).to(dev).state_dict().items()}
+        for _ in range(num_clusters)
+    ]
+    wm = ResNet9(in_channels=3, num_classes=c.nc).to(dev)
+    cl_of = {}
+    churn_log = []
+
+    def _pick(cid):
+        losses = []
+        loader = c.loader(cid)
+        with torch.no_grad():
+            for k in range(num_clusters):
+                wm.load_state_dict(clus_sds[k])
+                wm.eval()
+                tot_l, tot_n = 0.0, 0
+                for x, y in loader:
+                    tot_l += float(F.cross_entropy(wm(x), y, reduction="sum").item())
+                    tot_n += y.size(0)
+                losses.append(tot_l / max(1, tot_n))
+        return int(np.argmin(losses))
+
+    for r in range(a.rounds):
+        _hb(c, "IFCA", r + 1)
+        accs = [S.StateAccumulator() for _ in range(num_clusters)]
+        participants = [int(x) for x in rng.choice(a.clients, a.clients_per_round, replace=False)]
+        switched, seen_before = 0, 0
+        chosen = {}
+        for cid in participants:
+            k_star = _pick(cid)
+            chosen[cid] = k_star
+            if cid in cl_of:
+                seen_before += 1
+                if cl_of[cid] != k_star:
+                    switched += 1
+            cl_of[cid] = k_star
+        if seen_before > 0:
+            churn_log.append(switched / float(seen_before))
+
+        for cid in participants:
+            _hb(c, "IFCA", r + 1, cid)
+            k_star = chosen[cid]
+            wm.load_state_dict(clus_sds[k_star])
+            wm.train()
+            opt = S._sgd(wm.parameters(), dev)
+            loader = c.loader(cid)
+            for _ in range(a.local_epochs):
+                for x, y in loader:
+                    if x.size(0) <= 1:
+                        continue
+                    opt.zero_grad(set_to_none=True)
+                    crit(wm(x), y).backward()
+                    opt.step()
+            accs[k_star].add(wm.state_dict())
+        for k in range(num_clusters):
+            if accs[k].count > 0:
+                clus_sds[k] = {kk: v.detach().clone() for kk, v in accs[k].mean().items()}
+        if (r + 1) % 10 == 0:
+            S._log(f"    IFCA round {r + 1}/{a.rounds}")
+
+    for cid in range(a.clients):
+        if cid not in cl_of:
+            cl_of[cid] = _pick(cid)
+
+    loaded_k = [-1]
+
+    def eval_fn(cid, x):
+        k = cl_of[cid]
+        if loaded_k[0] != k:
+            wm.load_state_dict(clus_sds[k])
+            wm.eval()
+            loaded_k[0] = k
+        return wm(x)
+
+    return c.evaluate(eval_fn), {
+        "cluster_churn_mean": round(float(np.mean(churn_log)), 4) if churn_log else 0.0,
+    }
 
 
 def run_method(c, label):
@@ -715,6 +938,12 @@ def run_method(c, label):
         fam, kw = METHODS[label]
     if fam == "FedAvg":
         return S.run_fedavg(c)
+    if fam == "FedAvg_FT":
+        return run_fedavg_ft(c)
+    if fam == "FedRoD":
+        return run_fedrod(c)
+    if fam == "IFCA":
+        return run_ifca(c, **kw)
     if fam == "Ditto":
         return S.run_ditto(c)
     if fam == "FedRep":
@@ -750,9 +979,12 @@ def run_job(args, methods, tag=None, out_root=None, force=False):
     device = torch.device(args.device) if args.device else detect_device()
     torch.manual_seed(args.seed); np.random.seed(args.seed)
     c = S.Ctx(args, device)
+    force_raw = os.environ.get("FEDHEP_FORCE_METHODS", "").strip()
+    force_methods = {m.strip() for m in force_raw.split(",") if m.strip()} if force_raw else set()
     S._log(f"[resnet9] {tag} device={device} rounds={args.rounds} E={args.local_epochs} methods={len(methods)}")
     for label in methods:
-        if label in res["methods"]:
+        method_forced = force or ("all" in force_methods) or (label in force_methods)
+        if label in res["methods"] and not method_forced:
             S._log(f"  skip {label} (checkpointed)")
             continue
         torch.manual_seed(args.seed); np.random.seed(args.seed)     # identical RNG start per method

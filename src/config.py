@@ -64,8 +64,11 @@ class ClientConfig(BaseModel):
     # Exponential scaling for heterogeneity prior (1.0 = linear)
     heterogeneity_gamma: float = 1.0
     # Algorithm personalization method: "none", "ditto", "apfl", "fedala",
-    # "fedrep", "fedper", "fedbabu"
-    personalization_method: Literal["none", "ditto", "apfl", "fedala", "fedrep", "fedper", "fedbabu"] = "none"
+    # "fedrep", "fedper", "fedbabu", "fedavg_ft", "fedrs", "fedrod", "ifca"
+    personalization_method: Literal[
+        "none", "ditto", "apfl", "fedala", "fedrep", "fedper", "fedbabu",
+        "fedavg_ft", "fedrs", "fedrod", "ifca"
+    ] = "none"
     # Ditto proximal L2 penalty parameter lambda
     ditto_lambda: float = 0.1
     # APFL initial mixing weight alpha
@@ -74,8 +77,14 @@ class ClientConfig(BaseModel):
     # passes == local_steps for compute parity with other baselines)
     fedrep_head_epochs: int = 1
     # FedBABU (canonical): deployment-time head fine-tuning SGD steps before
-    # per-client evaluation; head stays frozen during federated rounds
+    # per-client evaluation; head stays frozen during federated rounds.
+    # When babu_finetune_epochs > 0, runs full-loader epochs instead of fixed steps.
     babu_finetune_steps: int = 100
+    babu_finetune_epochs: int = 0
+    # FedAvg-FT: deployment-time local fine-tuning epochs per client at evaluation
+    ft_epochs: int = 3
+    # FedRS (Li & Zhan, KDD 2021): restricted softmax factor on unobserved classes
+    fedrs_alpha: float = 0.5
     # FedALA adaptive local aggregation (official defaults from TsingZ0/FedALA)
     ala_rand_percent: int = 80
     ala_layer_idx: int = 2

@@ -66,7 +66,11 @@ class CentralizedEngine(BaseEngine):
         }
         
         # Always log per-client personalized accuracy for fair comparison
-        has_pers = getattr(self.config.clients, "use_ensemble", False) or (getattr(self.config.clients, "personalization_method", "none") in ("ditto", "apfl", "fedala", "fedrep", "fedper", "fedbabu"))
+        self._current_eval_round = round_num
+        has_pers = getattr(self.config.clients, "use_ensemble", False) or (
+            getattr(self.config.clients, "personalization_method", "none")
+            in ("ditto", "apfl", "fedala", "fedrep", "fedper", "fedbabu", "fedavg_ft", "fedrod")
+        )
         if has_pers:
             ens_acc, ens_loss = self.evaluate_ensemble()
         else:

@@ -29,6 +29,120 @@ def _kl_div(log_p, target):
     return -(target * log_p).sum(dim=1).mean()
 
 
+def solve_exact_nll_simplex(
+    Ln: torch.Tensor,
+    Pn: torch.Tensor,
+    Rn: torch.Tensor,
+    Y: torch.Tensor,
+    active_mask_row=None,
+    parent_on: bool = True,
+    prior: torch.Tensor = None,
+    steps: int = 8,
+) -> torch.Tensor:
+    """Parameter-free convex 2D/1D NLL (or MAP-KL) simplex solve on standardized logits."""
+    dev = Ln.device
+    if Y.numel() == 0:
+        return torch.tensor([1.0 / 3, 1.0 / 3, 1.0 / 3], device=dev) if parent_on \
+            else torch.tensor([0.5, 0.0, 0.5], device=dev)
+    L_d, P_d, R_d = Ln.detach(), Pn.detach(), Rn.detach()
+    Y_l = Y.long()
+
+    def _mask_z(z):
+        return z.masked_fill(~active_mask_row, -1e9) if active_mask_row is not None else z
+
+    def _bma_fallback():
+        with torch.no_grad():
+            scores = -torch.stack([
+                F.cross_entropy(_mask_z(L_d), Y_l),
+                F.cross_entropy(_mask_z(P_d), Y_l),
+                F.cross_entropy(_mask_z(R_d), Y_l),
+            ])
+            if not parent_on:
+                scores[1] = -1e4
+            w = F.softmax(scores, dim=0)
+            if torch.isfinite(w).all():
+                return w
+            return torch.tensor([1.0 / 3, 1.0 / 3, 1.0 / 3], device=dev) if parent_on \
+                else torch.tensor([0.5, 0.0, 0.5], device=dev)
+
+    if active_mask_row is not None and int(active_mask_row.sum().item()) <= 1:
+        return _bma_fallback()
+
+    with torch.no_grad():
+        if active_mask_row is not None:
+            mask_1d = active_mask_row.reshape(-1).bool()
+            act_idx = mask_1d.nonzero(as_tuple=True)[0]
+            if act_idx.numel() <= 1:
+                return _bma_fallback()
+            remap = torch.full((L_d.shape[1],), -1, dtype=torch.long, device=dev)
+            remap[act_idx] = torch.arange(act_idx.numel(), device=dev)
+            y_sub = remap[Y_l]
+            valid = y_sub >= 0
+            if not valid.any():
+                # Guard against label-flip Byzantine samples all landing outside active_mask_row
+                y_sub = Y_l
+                Z = torch.stack([L_d, P_d, R_d], dim=0) if parent_on else torch.stack([L_d, R_d], dim=0)
+            else:
+                if not valid.all():
+                    L_v, P_v, R_v = L_d[valid], P_d[valid], R_d[valid]
+                    y_sub = y_sub[valid]
+                else:
+                    L_v, P_v, R_v = L_d, P_d, R_d
+                Z = torch.stack([L_v[:, act_idx], P_v[:, act_idx], R_v[:, act_idx]], dim=0) if parent_on \
+                    else torch.stack([L_v[:, act_idx], R_v[:, act_idx]], dim=0)
+        else:
+            y_sub = Y_l
+            Z = torch.stack([L_d, P_d, R_d], dim=0) if parent_on else torch.stack([L_d, R_d], dim=0)
+
+        M, n_s, c_s = Z.shape
+        if n_s == 0:
+            return _bma_fallback()
+
+        Z_flat = Z.reshape(M, n_s * c_s)
+        idx_n = torch.arange(n_s, device=dev)
+        zy = Z[:, idx_n, y_sub]
+        eye = torch.eye(M, device=dev, dtype=torch.float32)
+        inv_n = 1.0 / float(n_s)
+
+        if prior is not None:
+            pi = (prior.to(dev, dtype=torch.float32) if parent_on
+                  else torch.stack([prior[0], prior[2]]).to(dev, dtype=torch.float32))
+            pi = pi.clamp(min=1e-6)
+            pi = pi / pi.sum()
+            log_pi = torch.log(pi)
+            a = log_pi.clone()
+        else:
+            log_pi = None
+            a = torch.zeros(M, device=dev, dtype=torch.float32)
+
+        for _ in range(steps):
+            w = F.softmax(a, dim=0)
+            z = (w @ Z_flat).view(n_s, c_s)
+            p = F.softmax(z, dim=1)
+            ez = (Z * p.unsqueeze(0)).sum(dim=2)
+            g_w = (ez - zy).mean(dim=1)
+            zc = (Z - ez.unsqueeze(2)).reshape(M, n_s * c_s)
+            H_w = ((zc * p.reshape(1, n_s * c_s)) @ zc.T) * inv_n
+            J = torch.diag(w) - torch.outer(w, w)
+            if log_pi is not None:
+                # Exact softmax-reparameterized Hessian: J diag(1/w) J == J, J(log w - log pi) == J(a - log pi)
+                g_a = J @ (g_w + a - log_pi)
+                H_a = J @ H_w @ J + J + 1e-3 * eye
+            else:
+                g_a = J @ g_w
+                H_a = J @ H_w @ J + 1e-3 * eye
+            da = torch.linalg.solve(H_a, -g_a)
+            da = da * torch.clamp(2.0 / (da.norm() + 1e-8), max=1.0)
+            a = a + da
+
+        w_sol = F.softmax(a, dim=0)
+        w = w_sol if parent_on else torch.stack([w_sol[0], torch.zeros_like(w_sol[0]), w_sol[1]])
+
+    if torch.isfinite(w).all() and (w >= 0).all() and abs(float(w.sum().item()) - 1.0) < 1e-3:
+        return w
+    return _bma_fallback()
+
+
 class PyTorchLocalUpdater:
     def __init__(self, device="cpu", in_channels=1, model_name="simple_cnn", num_classes=10):
         self.device = torch.device(device)
@@ -60,6 +174,8 @@ class PyTorchLocalUpdater:
             self.local_model = SimpleCNN(in_channels=in_channels, num_classes=c).to(self.device)
             self.parent_model = SimpleCNN(in_channels=in_channels, num_classes=c).to(self.device)
             self.multihead_model = MultiHeadSimpleCNN(in_channels=in_channels, num_classes=c).to(self.device)
+        base_head = self.global_model.fc2 if hasattr(self.global_model, "fc2") else self.global_model.classifier
+        self.fedrod_p_head = copy.deepcopy(base_head).to(self.device)
 
     # ------------------------------------------------------------------
     # Shared helpers
@@ -428,6 +544,10 @@ class PyTorchLocalUpdater:
             return self._update_apfl(state, config, loader, epochs, local_lr, initial_weights)
         if method == "fedala":
             return self._update_fedala(state, config, client_dataset, loader, epochs, local_lr, initial_weights)
+        if method == "fedrs":
+            return self._update_fedrs(state, client_dataset, config, loader, epochs, local_lr, initial_weights)
+        if method == "fedrod":
+            return self._update_fedrod(state, client_dataset, config, loader, epochs, local_lr, initial_weights)
         if method in ("fedrep", "fedper", "fedbabu"):
             return self._update_split_head(state, config, loader, epochs, local_lr, initial_weights, method)
 
@@ -762,6 +882,143 @@ class PyTorchLocalUpdater:
         state.local_weights = updated_w
         return self._apply_byzantine_attack(state, initial_weights)
 
+    def _get_cached_label_stats(self, state, client_dataset, num_classes: int):
+        cached = getattr(state, "_cached_label_stats", None)
+        if cached is not None and cached[1].numel() == num_classes:
+            r_skew, active_mask, class_counts, w_cls_cached = cached
+            if active_mask.device != self.device:
+                active_mask = active_mask.to(self.device)
+                class_counts = class_counts.to(self.device)
+                if w_cls_cached is not None:
+                    w_cls_cached = w_cls_cached.to(self.device)
+            return r_skew, active_mask, class_counts, w_cls_cached
+        r_skew, active_mask, class_counts = self._compute_label_stats(client_dataset, num_classes)
+        w_cls_cached = None
+        if class_counts.sum() > 0:
+            w_cls = 1.0 / (class_counts ** 0.5 + 1e-4)
+            w_cls = w_cls * active_mask.float()
+            w_cls_cached = w_cls / (w_cls[w_cls > 0].mean() + 1e-8)
+        state._cached_label_stats = (r_skew, active_mask, class_counts, w_cls_cached)
+        return r_skew, active_mask, class_counts, w_cls_cached
+
+    def _update_fedrs(self, state, client_dataset, config, loader, epochs, local_lr, initial_weights):
+        """FedRS (Li & Zhan, KDD 2021): Restricted Softmax scaling on unobserved classes."""
+        global_model = self.global_model
+        vector_to_model(state.weights.to(self.device), global_model)
+        num_classes = self.num_classes
+        global_model.train()
+        optimizer = torch.optim.SGD(
+            global_model.parameters(),
+            lr=local_lr,
+            momentum=0.9,
+            nesterov=True,
+            weight_decay=1e-4,
+            foreach=self._use_foreach(),
+        )
+
+        _, active_mask, _, _ = self._get_cached_label_stats(state, client_dataset, num_classes)
+        alpha_rs = float(getattr(config, "fedrs_alpha", 0.5))
+        alpha_vec = torch.where(
+            active_mask,
+            torch.ones(num_classes, device=self.device, dtype=torch.float32),
+            torch.full((num_classes,), alpha_rs, device=self.device, dtype=torch.float32),
+        ).unsqueeze(0)
+
+        is_byz = getattr(state, "is_byzantine", False)
+        byz_type = getattr(state, "byzantine_type", "label_flip")
+
+        for _ in range(epochs):
+            for images, labels in loader:
+                if images.device != self.device:
+                    images, labels = images.to(self.device), labels.to(self.device)
+                if is_byz and byz_type == "label_flip":
+                    labels = self._flip_labels(labels, num_classes)
+                optimizer.zero_grad(set_to_none=True)
+                logits = global_model(images) * alpha_vec
+                loss = self.criterion(logits, labels)
+                loss.backward()
+                self._maybe_clip_grads(global_model)
+                optimizer.step()
+
+        state.weights = model_to_vector(global_model).detach()
+        return self._apply_byzantine_attack(state, initial_weights)
+
+    @staticmethod
+    def _zero_init_final_linear(head_module: nn.Module):
+        last_linear = None
+        if isinstance(head_module, nn.Linear):
+            last_linear = head_module
+        else:
+            for mod in head_module.modules():
+                if isinstance(mod, nn.Linear):
+                    last_linear = mod
+        if last_linear is not None:
+            with torch.no_grad():
+                last_linear.weight.zero_()
+                if last_linear.bias is not None:
+                    last_linear.bias.zero_()
+
+    def _update_fedrod(self, state, client_dataset, config, loader, epochs, local_lr, initial_weights):
+        """FedRoD (Chen & Chao, ICLR 2022): Generic head (Balanced Softmax, uploaded)
+        + Personalized residual head (CE on detached features, kept private)."""
+        global_model = self.global_model
+        vector_to_model(state.weights.to(self.device), global_model)
+        g_head = global_model.fc2 if hasattr(global_model, "fc2") else global_model.classifier
+        p_head = self.fedrod_p_head
+
+        if getattr(state, "local_head_state", None) is not None:
+            p_head.load_state_dict(state.local_head_state)
+        else:
+            p_head.load_state_dict(g_head.state_dict())
+            self._zero_init_final_linear(p_head)
+
+        num_classes = self.num_classes
+        _, _, class_counts, _ = self._get_cached_label_stats(state, client_dataset, num_classes)
+        if (class_counts > 0).any():
+            log_prior = torch.where(
+                class_counts > 0,
+                torch.log(class_counts.clamp(min=1.0)),
+                torch.full_like(class_counts, -1e9),
+            ).unsqueeze(0)
+        else:
+            log_prior = torch.zeros((1, num_classes), device=self.device, dtype=torch.float32)
+
+        global_model.train()
+        p_head.train()
+        optimizer = torch.optim.SGD(
+            list(global_model.parameters()) + list(p_head.parameters()),
+            lr=local_lr,
+            momentum=0.9,
+            nesterov=True,
+            weight_decay=1e-4,
+            foreach=self._use_foreach(),
+        )
+
+        is_byz = getattr(state, "is_byzantine", False)
+        byz_type = getattr(state, "byzantine_type", "label_flip")
+
+        for _ in range(epochs):
+            for images, labels in loader:
+                if images.device != self.device:
+                    images, labels = images.to(self.device), labels.to(self.device)
+                if is_byz and byz_type == "label_flip":
+                    labels = self._flip_labels(labels, num_classes)
+                optimizer.zero_grad(set_to_none=True)
+                h = global_model.extract_features(images)
+                z_g = g_head(h)
+                loss_g = F.cross_entropy(z_g + log_prior, labels)
+                z_p = p_head(h.detach())
+                loss_p = F.cross_entropy(z_g.detach() + z_p, labels)
+                (loss_g + loss_p).backward()
+                self._maybe_clip_grads(global_model)
+                optimizer.step()
+
+        state.local_head_state = {k: v.detach().clone() for k, v in p_head.state_dict().items()}
+        updated_w = model_to_vector(global_model).detach()
+        state.weights = updated_w
+        state.local_weights = updated_w.clone()
+        return self._apply_byzantine_attack(state, initial_weights)
+
     # ------------------------------------------------------------------
     # HEP: Shared Backbone Multi-Head Optimization (Hierarchical Ensemble)
     # ------------------------------------------------------------------
@@ -857,8 +1114,8 @@ class PyTorchLocalUpdater:
             return torch.tensor(1.0, device=logits.device, dtype=logits.dtype)
         return sub.std().clamp(min=1e-6)
 
+    @staticmethod
     def _solve_exact_nll_simplex(
-        self,
         Ln: torch.Tensor,
         Pn: torch.Tensor,
         Rn: torch.Tensor,
@@ -868,108 +1125,13 @@ class PyTorchLocalUpdater:
         prior: torch.Tensor = None,
         steps: int = 8,
     ) -> torch.Tensor:
-        """Parameter-free convex 2D/1D NLL (or MAP-KL) simplex solve on standardized logits."""
-        dev = Ln.device
-        if Y.numel() == 0:
-            return torch.tensor([1.0 / 3, 1.0 / 3, 1.0 / 3], device=dev) if parent_on \
-                else torch.tensor([0.5, 0.0, 0.5], device=dev)
-        L_d, P_d, R_d = Ln.detach(), Pn.detach(), Rn.detach()
-        Y_l = Y.long()
-
-        def _mask_z(z):
-            return z.masked_fill(~active_mask_row, -1e9) if active_mask_row is not None else z
-
-        def _bma_fallback():
-            with torch.no_grad():
-                scores = -torch.stack([
-                    F.cross_entropy(_mask_z(L_d), Y_l),
-                    F.cross_entropy(_mask_z(P_d), Y_l),
-                    F.cross_entropy(_mask_z(R_d), Y_l),
-                ])
-                if not parent_on:
-                    scores[1] = -1e4
-                w = F.softmax(scores, dim=0)
-                if torch.isfinite(w).all():
-                    return w
-                return torch.tensor([1.0 / 3, 1.0 / 3, 1.0 / 3], device=dev) if parent_on \
-                    else torch.tensor([0.5, 0.0, 0.5], device=dev)
-
-        if active_mask_row is not None and int(active_mask_row.sum().item()) <= 1:
-            return _bma_fallback()
-
-        with torch.no_grad():
-            if active_mask_row is not None:
-                mask_1d = active_mask_row.reshape(-1).bool()
-                act_idx = mask_1d.nonzero(as_tuple=True)[0]
-                if act_idx.numel() <= 1:
-                    return _bma_fallback()
-                remap = torch.full((L_d.shape[1],), -1, dtype=torch.long, device=dev)
-                remap[act_idx] = torch.arange(act_idx.numel(), device=dev)
-                y_sub = remap[Y_l]
-                valid = y_sub >= 0
-                if not valid.any():
-                    # Guard against label-flip Byzantine samples all landing outside active_mask_row
-                    y_sub = Y_l
-                    Z = torch.stack([L_d, P_d, R_d], dim=0) if parent_on else torch.stack([L_d, R_d], dim=0)
-                else:
-                    if not valid.all():
-                        L_v, P_v, R_v = L_d[valid], P_d[valid], R_d[valid]
-                        y_sub = y_sub[valid]
-                    else:
-                        L_v, P_v, R_v = L_d, P_d, R_d
-                    Z = torch.stack([L_v[:, act_idx], P_v[:, act_idx], R_v[:, act_idx]], dim=0) if parent_on \
-                        else torch.stack([L_v[:, act_idx], R_v[:, act_idx]], dim=0)
-            else:
-                y_sub = Y_l
-                Z = torch.stack([L_d, P_d, R_d], dim=0) if parent_on else torch.stack([L_d, R_d], dim=0)
-
-            M, n_s, c_s = Z.shape
-            if n_s == 0:
-                return _bma_fallback()
-
-            Z_flat = Z.reshape(M, n_s * c_s)
-            idx_n = torch.arange(n_s, device=dev)
-            zy = Z[:, idx_n, y_sub]
-            eye = torch.eye(M, device=dev, dtype=torch.float32)
-            inv_n = 1.0 / float(n_s)
-
-            if prior is not None:
-                pi = (prior.to(dev, dtype=torch.float32) if parent_on
-                      else torch.stack([prior[0], prior[2]]).to(dev, dtype=torch.float32))
-                pi = pi.clamp(min=1e-6)
-                pi = pi / pi.sum()
-                log_pi = torch.log(pi)
-                a = log_pi.clone()
-            else:
-                log_pi = None
-                a = torch.zeros(M, device=dev, dtype=torch.float32)
-
-            for _ in range(steps):
-                w = F.softmax(a, dim=0)
-                z = (w @ Z_flat).view(n_s, c_s)
-                p = F.softmax(z, dim=1)
-                ez = (Z * p.unsqueeze(0)).sum(dim=2)
-                g_w = (ez - zy).mean(dim=1)
-                zc = (Z - ez.unsqueeze(2)).reshape(M, n_s * c_s)
-                H_w = ((zc * p.reshape(1, n_s * c_s)) @ zc.T) * inv_n
-                J = torch.diag(w) - torch.outer(w, w)
-                if log_pi is not None:
-                    # Exact softmax-reparameterized Hessian: J diag(1/w) J == J, J(log w - log pi) == J(a - log pi)
-                    g_a = J @ (g_w + a - log_pi)
-                    H_a = J @ H_w @ J + J + 1e-3 * eye
-                else:
-                    g_a = J @ g_w
-                    H_a = J @ H_w @ J + 1e-3 * eye
-                da = torch.linalg.solve(H_a, -g_a)
-                da = da * torch.clamp(2.0 / (da.norm() + 1e-8), max=1.0)
-                a = a + da
-
-            w_sol = F.softmax(a, dim=0)
-            w = w_sol if parent_on else torch.stack([w_sol[0], torch.zeros_like(w_sol[0]), w_sol[1]])
-
-        if torch.isfinite(w).all() and (w >= 0).all() and abs(float(w.sum().item()) - 1.0) < 1e-3:
-            return w
-        return _bma_fallback()
+        return solve_exact_nll_simplex(
+            Ln, Pn, Rn, Y,
+            active_mask_row=active_mask_row,
+            parent_on=parent_on,
+            prior=prior,
+            steps=steps,
+        )
 
     def _fit_blend_logits(self, init_logits, L, P, R, Y, active_mask_row, steps: int = 20, lr: float = 0.1):
         """Fit 3-tier blend logits [local, parent, root] by minimizing NLL on cached features."""

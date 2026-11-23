@@ -496,51 +496,114 @@ class BaseEngine(ABC):
             return {}
         local_model = self.updater.local_model
         head_module = local_model.fc2 if hasattr(local_model, "fc2") else local_model.classifier
+        babu_epochs = int(getattr(self.config.clients, "babu_finetune_epochs", 0))
         steps = int(getattr(self.config.clients, "babu_finetune_steps", 100))
-        lr = self.config.clients.local_lr
+        eval_round = getattr(self, "_current_eval_round", None)
+        lr = self.get_current_lr(eval_round) if eval_round is not None else self.config.clients.local_lr
+        use_foreach = self.device.type in ("cuda", "cpu")
         heads = {}
         for client_id in range(self.config.clients.num_clients):
             state = self.clients_state[client_id]
-            if getattr(state, "is_byzantine", False) or getattr(state, "local_weights", None) is None:
+            base_w = self.server_weights
+            if getattr(state, "is_byzantine", False) or base_w is None:
                 continue
-            vector_to_model(state.local_weights.to(self.device), local_model)
+            vector_to_model(base_w.to(self.device), local_model)
+            if getattr(state, "local_head_state", None) is not None:
+                head_module.load_state_dict(state.local_head_state)
             for name, p in local_model.named_parameters():
                 p.requires_grad_(name.startswith(("fc2", "classifier")))
+            head_params = [p for n, p in local_model.named_parameters() if n.startswith(("fc2", "classifier"))]
             optimizer = torch.optim.SGD(
-                [p for n, p in local_model.named_parameters() if n.startswith(("fc2", "classifier"))],
-                lr=lr)
+                head_params, lr=lr, momentum=0.9, nesterov=True, weight_decay=1e-4, foreach=use_foreach
+            )
             train_ds = self.client_train_datasets.get(client_id)
             if train_ds is None or len(train_ds) == 0:
                 continue
-            from src.data.dataset import get_fast_dataloader
-            loader = get_fast_dataloader(train_ds,
-                                         batch_size=min(32, len(train_ds)),
-                                         shuffle=True)
+            bs = min(getattr(self.config.clients, "local_batch_size", 32), len(train_ds))
+            loader = get_fast_dataloader(train_ds, batch_size=bs, shuffle=True, drop_last=(len(train_ds) > bs))
             local_model.train()
-            done = 0
-            while done < steps:
+            for m in local_model.modules():
+                if isinstance(m, (torch.nn.BatchNorm1d, torch.nn.BatchNorm2d)):
+                    m.eval()
+            if babu_epochs > 0:
+                for _ in range(babu_epochs):
+                    for images, labels in loader:
+                        if images.device != self.device:
+                            images, labels = images.to(self.device), labels.to(self.device)
+                        optimizer.zero_grad(set_to_none=True)
+                        loss = torch.nn.CrossEntropyLoss()(local_model(images), labels)
+                        loss.backward()
+                        torch.nn.utils.clip_grad_norm_(head_params, max_norm=1.0)
+                        optimizer.step()
+            else:
+                done = 0
+                while done < steps:
+                    for images, labels in loader:
+                        if images.device != self.device:
+                            images, labels = images.to(self.device), labels.to(self.device)
+                        optimizer.zero_grad(set_to_none=True)
+                        loss = torch.nn.CrossEntropyLoss()(local_model(images), labels)
+                        loss.backward()
+                        torch.nn.utils.clip_grad_norm_(head_params, max_norm=1.0)
+                        optimizer.step()
+                        done += 1
+                        if done >= steps:
+                            break
+            heads[client_id] = {k: v.detach().clone() for k, v in head_module.state_dict().items()}
+        local_model.train()
+        for p in local_model.parameters():
+            p.requires_grad_(True)
+        return heads
+
+    def _fedavg_ft_deployment_weights(self):
+        """FedAvg-FT deployment stage: fine-tune a local copy of server_weights per client."""
+        pers_method = getattr(self.config.clients, "personalization_method", "none")
+        if pers_method != "fedavg_ft":
+            return {}
+        local_model = self.updater.local_model
+        ft_epochs = int(getattr(self.config.clients, "ft_epochs", self.config.clients.local_steps))
+        eval_round = getattr(self, "_current_eval_round", None)
+        lr = self.get_current_lr(eval_round) if eval_round is not None else self.config.clients.local_lr
+        use_foreach = self.device.type in ("cuda", "cpu")
+        criterion = torch.nn.CrossEntropyLoss()
+        ft_weights = {}
+        for client_id in range(self.config.clients.num_clients):
+            state = self.clients_state[client_id]
+            if getattr(state, "is_byzantine", False):
+                continue
+            vector_to_model(self.server_weights.to(self.device), local_model)
+            for p in local_model.parameters():
+                p.requires_grad_(True)
+            train_ds = self.client_train_datasets.get(client_id)
+            if train_ds is None or len(train_ds) == 0:
+                ft_weights[client_id] = self.server_weights.detach().clone()
+                continue
+            bs = min(getattr(self.config.clients, "local_batch_size", 32), len(train_ds))
+            loader = get_fast_dataloader(train_ds, batch_size=bs, shuffle=True, drop_last=(len(train_ds) > bs))
+            local_model.train()
+            optimizer = torch.optim.SGD(
+                local_model.parameters(), lr=lr, momentum=0.9, nesterov=True, weight_decay=1e-4, foreach=use_foreach
+            )
+            for _ in range(ft_epochs):
                 for images, labels in loader:
                     if images.device != self.device:
                         images, labels = images.to(self.device), labels.to(self.device)
                     optimizer.zero_grad(set_to_none=True)
-                    loss = torch.nn.CrossEntropyLoss()(local_model(images), labels)
+                    loss = criterion(local_model(images), labels)
                     loss.backward()
+                    self.updater._maybe_clip_grads(local_model)
                     optimizer.step()
-                    done += 1
-                    if done >= steps:
-                        break
-            heads[client_id] = {k: v.detach().clone() for k, v in head_module.state_dict().items()}
-        for p in local_model.parameters():
-            p.requires_grad_(True)
-        return heads
+            ft_weights[client_id] = model_to_vector(local_model).detach().clone()
+        return ft_weights
 
     def evaluate_ensemble(self):
         use_ensemble = getattr(self.config.clients, "use_ensemble", False)
         pers_method = getattr(self.config.clients, "personalization_method", "none")
         if not use_ensemble and pers_method == "none":
-            return 0.0, 0.0            
+            return 0.0, 0.0
         alpha = getattr(self.config.clients, "ensemble_alpha", 0.5)
         babu_heads = self._fedbabu_deployment_heads() if pers_method == "fedbabu" else {}
+        ft_weights = self._fedavg_ft_deployment_weights() if pers_method == "fedavg_ft" else {}
         criterion = torch.nn.CrossEntropyLoss(reduction='sum')
         total_correct = 0
         total_closed_correct = 0
@@ -554,18 +617,31 @@ class BaseEngine(ABC):
         self._last_per_client_closed_accuracy = {}
         self._last_open_acc = 0.0
         self._last_closed_acc = 0.0
-        
+
         global_model = self.updater.global_model
         local_model = self.updater.local_model
         global_model.eval()
         local_model.eval()
         vector_to_model(self.server_weights.to(self.device), global_model)
+        fedrod_g_head = None
+        fedrod_p_head = None
+        if pers_method == "fedrod":
+            fedrod_g_head = global_model.fc2 if hasattr(global_model, "fc2") else global_model.classifier
+            fedrod_p_head = self.updater.fedrod_p_head
+            fedrod_p_head.eval()
 
         if hasattr(self.test_dataset, "images") and hasattr(self.test_dataset, "labels"):
             images_all = self.test_dataset.images
             labels_all = self.test_dataset.labels
+            features_global_all = None
             with torch.no_grad():
-                if len(images_all) > 1024:
+                if pers_method == "fedrod":
+                    feat_chunks = []
+                    for chunk_start in range(0, len(images_all), 1024):
+                        feat_chunks.append(global_model.extract_features(images_all[chunk_start:chunk_start + 1024]))
+                    features_global_all = torch.cat(feat_chunks, dim=0)
+                    logits_global_all = fedrod_g_head(features_global_all)
+                elif len(images_all) > 1024:
                     logits_chunks = []
                     for chunk_start in range(0, len(images_all), 1024):
                         logits_chunks.append(global_model(images_all[chunk_start:chunk_start + 1024]))
@@ -574,7 +650,9 @@ class BaseEngine(ABC):
                     logits_global_all = global_model(images_all)
                 for client_id in range(self.config.clients.num_clients):
                     state = self.clients_state[client_id]
-                    if getattr(state, "is_byzantine", False) or getattr(state, "local_weights", None) is None:
+                    if getattr(state, "is_byzantine", False):
+                        continue
+                    if pers_method not in ("fedavg_ft", "fedbabu") and getattr(state, "local_weights", None) is None:
                         continue
                     idxs = self.client_test_indices_t.get(client_id, None)
                     if idxs is None or len(idxs) == 0:
@@ -585,20 +663,34 @@ class BaseEngine(ABC):
                     c_labels = labels_all[idxs]
                     logits_global = logits_global_all[idxs]
 
-                    vector_to_model(state.local_weights.to(self.device), local_model)
-                    if client_id in babu_heads:
-                        head_module = local_model.fc2 if hasattr(local_model, "fc2") else local_model.classifier
-                        head_module.load_state_dict(babu_heads[client_id])
-                    local_model.eval()
-                    logits_local = local_model(c_images)
-
-                    if pers_method in ("ditto", "fedala", "fedrep", "fedper", "fedbabu"):
-                        logits_ensemble = logits_local
-                    elif pers_method == "apfl":
-                        apfl_a = getattr(state, "apfl_alpha", 0.5)
-                        logits_ensemble = apfl_a * logits_local + (1.0 - apfl_a) * logits_global
+                    if pers_method == "fedrod":
+                        if getattr(state, "local_head_state", None) is not None:
+                            fedrod_p_head.load_state_dict(state.local_head_state)
+                            fedrod_p_head.eval()
+                            logits_ensemble = logits_global + fedrod_p_head(features_global_all[idxs])
+                        else:
+                            logits_ensemble = logits_global
                     else:
-                        logits_ensemble = alpha * logits_local + (1.0 - alpha) * logits_global
+                        if pers_method == "fedavg_ft":
+                            w_eval = ft_weights.get(client_id, self.server_weights)
+                        elif pers_method == "fedbabu":
+                            w_eval = self.server_weights
+                        else:
+                            w_eval = state.local_weights
+                        vector_to_model(w_eval.to(self.device), local_model)
+                        if client_id in babu_heads:
+                            head_module = local_model.fc2 if hasattr(local_model, "fc2") else local_model.classifier
+                            head_module.load_state_dict(babu_heads[client_id])
+                        local_model.eval()
+                        logits_local = local_model(c_images)
+
+                        if pers_method in ("ditto", "fedala", "fedrep", "fedper", "fedbabu", "fedavg_ft"):
+                            logits_ensemble = logits_local
+                        elif pers_method == "apfl":
+                            apfl_a = getattr(state, "apfl_alpha", 0.5)
+                            logits_ensemble = apfl_a * logits_local + (1.0 - apfl_a) * logits_global
+                        else:
+                            logits_ensemble = alpha * logits_local + (1.0 - alpha) * logits_global
 
                     loss = criterion(logits_ensemble, c_labels)
                     total_loss += loss.item()
@@ -621,7 +713,9 @@ class BaseEngine(ABC):
             from src.data.dataset import get_fast_dataloader
             for client_id in range(self.config.clients.num_clients):
                 state = self.clients_state[client_id]
-                if getattr(state, "is_byzantine", False) or getattr(state, "local_weights", None) is None:
+                if getattr(state, "is_byzantine", False):
+                    continue
+                if pers_method not in ("fedavg_ft", "fedbabu") and getattr(state, "local_weights", None) is None:
                     continue
                 client_test_ds = self.client_test_datasets[client_id]
                 if len(client_test_ds) == 0:
@@ -629,24 +723,42 @@ class BaseEngine(ABC):
                 c_correct, c_closed_correct, c_total = 0, 0, 0
                 c_mask = self._get_client_active_mask(client_id).to(self.device).unsqueeze(0)
                 test_loader = get_fast_dataloader(client_test_ds, batch_size=min(len(client_test_ds), 1024), shuffle=False)
+                if pers_method == "fedrod" and getattr(state, "local_head_state", None) is not None:
+                    fedrod_p_head.load_state_dict(state.local_head_state)
+                    fedrod_p_head.eval()
+                elif pers_method != "fedrod":
+                    if pers_method == "fedavg_ft":
+                        w_eval = ft_weights.get(client_id, self.server_weights)
+                    elif pers_method == "fedbabu":
+                        w_eval = self.server_weights
+                    else:
+                        w_eval = state.local_weights
+                    vector_to_model(w_eval.to(self.device), local_model)
+                    if client_id in babu_heads:
+                        head_module = local_model.fc2 if hasattr(local_model, "fc2") else local_model.classifier
+                        head_module.load_state_dict(babu_heads[client_id])
+                    local_model.eval()
                 with torch.no_grad():
                     for images, labels in test_loader:
                         images, labels = images.to(self.device), labels.to(self.device)
-                        logits_global = global_model(images)
-                        vector_to_model(state.local_weights.to(self.device), local_model)
-                        if client_id in babu_heads:
-                            head_module = local_model.fc2 if hasattr(local_model, "fc2") else local_model.classifier
-                            head_module.load_state_dict(babu_heads[client_id])
-                        local_model.eval()
-                        logits_local = local_model(images)
-
-                        if pers_method in ("ditto", "fedala", "fedrep", "fedper", "fedbabu"):
-                            logits_ensemble = logits_local
-                        elif pers_method == "apfl":
-                            apfl_a = getattr(state, "apfl_alpha", 0.5)
-                            logits_ensemble = apfl_a * logits_local + (1.0 - apfl_a) * logits_global
+                        if pers_method == "fedrod":
+                            feats = global_model.extract_features(images)
+                            logits_global = fedrod_g_head(feats)
+                            if getattr(state, "local_head_state", None) is not None:
+                                logits_ensemble = logits_global + fedrod_p_head(feats)
+                            else:
+                                logits_ensemble = logits_global
                         else:
-                            logits_ensemble = alpha * logits_local + (1.0 - alpha) * logits_global
+                            logits_global = global_model(images)
+                            logits_local = local_model(images)
+
+                            if pers_method in ("ditto", "fedala", "fedrep", "fedper", "fedbabu", "fedavg_ft"):
+                                logits_ensemble = logits_local
+                            elif pers_method == "apfl":
+                                apfl_a = getattr(state, "apfl_alpha", 0.5)
+                                logits_ensemble = apfl_a * logits_local + (1.0 - apfl_a) * logits_global
+                            else:
+                                logits_ensemble = alpha * logits_local + (1.0 - alpha) * logits_global
 
                         loss = criterion(logits_ensemble, labels)
                         total_loss += loss.item()

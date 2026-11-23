@@ -77,12 +77,14 @@ def build_baseline_engine(
             method_id = "ditto"
         elif pers == "fedrep":
             method_id = "fedrep"
+        elif pers in ("fedbabu", "fedavg_ft", "fedrs", "fedrod", "ifca"):
+            method_id = pers
         elif getattr(config.clients, "robust_aggregation_mode", "") == "multi_krum":
             method_id = "multikrum"
         else:
             method_id = "fedavg"
 
-    method_id = method_id.lower()
+    method_id = method_id.lower().replace("-", "_")
     num_clients = config.clients.num_clients
 
     if method_id == "fedavg":
@@ -124,6 +126,21 @@ def build_baseline_engine(
         engine = CentralizedEngine(config, topology, aggregator, device=dev)
         check_star_invariant(topology, num_clients)
 
+    elif method_id in ("fedavg_ft", "fedrs", "fedbabu", "fedrod"):
+        topology = StarTopology()
+        aggregator = FedAvgAggregator()
+        config.clients.personalization_method = method_id
+        engine = CentralizedEngine(config, topology, aggregator, device=dev)
+        check_star_invariant(topology, num_clients)
+
+    elif method_id == "ifca":
+        from src.core.ifca_engine import IFCAEngine
+        topology = StarTopology()
+        aggregator = FedAvgAggregator()
+        config.clients.personalization_method = "ifca"
+        engine = IFCAEngine(config, topology, aggregator, device=dev)
+        check_star_invariant(topology, num_clients)
+
     elif method_id.startswith("topo") or method_id.startswith("hep") or method_id.startswith("fedhep"):
         clusters = config.topology.params.get("num_clusters", 3)
         topology = HierarchicalTopology(num_clusters=clusters)
@@ -140,7 +157,8 @@ def build_baseline_engine(
     else:
         raise ValueError(
             f"Unsupported baseline method_id: '{method_id}'. "
-            "Supported: 'fedavg', 'fedprox', 'multikrum', 'scaffold', 'ditto', 'fedrep', 'topo*', 'hep*'"
+            "Supported: 'fedavg', 'fedavg_ft', 'fedrs', 'fedprox', 'multikrum', 'scaffold', "
+            "'ditto', 'fedrep', 'fedbabu', 'fedrod', 'ifca', 'topo*', 'hep*'"
         )
 
     return topology, aggregator, engine
