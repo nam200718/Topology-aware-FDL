@@ -1,0 +1,240 @@
+[
+    {
+        "round": 1,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 2,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 3,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 4,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 5,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 6,
+        "test_accuracy": 19.6,
+        "test_loss": 3.36366748046875,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": true,
+        "byzantine_trust_score": 1.0,
+        "honest_trust_score": 0.9435467423763604,
+        "ensemble_test_accuracy": 21.70731707317073,
+        "ensemble_test_loss": 3.753866981213932,
+        "personalized_test_acc": 21.70731707317073
+    },
+    {
+        "round": 7,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 8,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 9,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 10,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 11,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 12,
+        "test_accuracy": 28.8,
+        "test_loss": 2.8155402018229165,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": true,
+        "byzantine_trust_score": 1.0,
+        "honest_trust_score": 0.931390630467623,
+        "ensemble_test_accuracy": 29.686411149825787,
+        "ensemble_test_loss": 3.0711430566236118,
+        "personalized_test_acc": 29.686411149825787
+    },
+    {
+        "round": 13,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 14,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 15,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 16,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 17,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 18,
+        "test_accuracy": 34.06666666666667,
+        "test_loss": 2.5141027018229165,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": true,
+        "byzantine_trust_score": 1.0,
+        "honest_trust_score": 0.9277235847419337,
+        "ensemble_test_accuracy": 35.57491289198606,
+        "ensemble_test_loss": 2.7227514233738703,
+        "personalized_test_acc": 35.57491289198606
+    },
+    {
+        "round": 19,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 20,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 21,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 22,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 23,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 24,
+        "test_accuracy": 37.766666666666666,
+        "test_loss": 2.357268636067708,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": true,
+        "byzantine_trust_score": 1.0,
+        "honest_trust_score": 0.9301046913454807,
+        "ensemble_test_accuracy": 42.33449477351917,
+        "ensemble_test_loss": 2.397479556412647,
+        "personalized_test_acc": 42.33449477351917
+    },
+    {
+        "round": 25,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 26,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 27,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 28,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 29,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": false
+    },
+    {
+        "round": 30,
+        "test_accuracy": 39.43333333333333,
+        "test_loss": 2.303647216796875,
+        "participating_clients": 20,
+        "total_clients_targeted": 20,
+        "evaluated": true,
+        "byzantine_trust_score": 0.9861818394549963,
+        "honest_trust_score": 0.9100512478055311,
+        "ensemble_test_accuracy": 44.599303135888505,
+        "ensemble_test_loss": 2.21264279993569,
+        "personalized_test_acc": 44.599303135888505,
+        "bottom10_fairness": 37.34232971609338,
+        "bottom_10_acc": 37.34232971609338,
+        "per_client_accuracy": {
+            "0": 39.8268,
+            "1": 35.7466,
+            "2": 45.0199,
+            "3": 43.75,
+            "4": 41.7112,
+            "5": 42.2018,
+            "6": 39.5939,
+            "7": 48.1481,
+            "8": 50.9804,
+            "9": 47.3214,
+            "10": 62.766,
+            "11": 49.5652,
+            "12": 42.7184,
+            "14": 44.5545,
+            "15": 49.1228,
+            "16": 47.0588,
+            "17": 54.0,
+            "18": 38.9381,
+            "19": 46.5649
+        }
+    }
+]

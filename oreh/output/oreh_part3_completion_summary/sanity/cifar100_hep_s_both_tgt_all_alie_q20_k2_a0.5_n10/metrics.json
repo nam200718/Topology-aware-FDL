@@ -1,0 +1,26 @@
+[
+    {
+        "round": 1,
+        "test_accuracy": 0.6,
+        "test_loss": 4.6109951171875,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": true,
+        "byzantine_trust_score": 0.996442985534668,
+        "honest_trust_score": 0.9714843593511198,
+        "ensemble_test_accuracy": 2.15633423180593,
+        "ensemble_test_loss": 5.211506455413736,
+        "personalized_test_acc": 2.15633423180593,
+        "bottom10_fairness": 0.0,
+        "bottom_10_acc": 0.0,
+        "per_client_accuracy": {
+            "0": 1.6529,
+            "1": 2.6549,
+            "3": 2.439,
+            "4": 3.5714,
+            "5": 3.7037,
+            "6": 0.0,
+            "9": 0.0
+        }
+    }
+]
