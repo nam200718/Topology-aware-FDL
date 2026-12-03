@@ -13,6 +13,7 @@ class ClientState:
         
         self.parent_head_state: Optional[Dict[str, torch.Tensor]] = None
         self.local_head_state: Optional[Dict[str, torch.Tensor]] = None
+        self.local_feature_adapter: Optional[Dict[str, torch.Tensor]] = None
         
         # Meta information that might be useful for analysis
         self.data_samples: int = 100 
@@ -49,6 +50,8 @@ class ClientState:
             new_state.parent_head_state = {k: v.clone() for k, v in self.parent_head_state.items()}
         if self.local_head_state is not None:
             new_state.local_head_state = {k: v.clone() for k, v in self.local_head_state.items()}
+        if getattr(self, "local_feature_adapter", None) is not None:
+            new_state.local_feature_adapter = {k: v.clone() for k, v in self.local_feature_adapter.items()}
         new_state.data_samples = self.data_samples
         new_state.is_byzantine = self.is_byzantine
         new_state.byzantine_type = self.byzantine_type

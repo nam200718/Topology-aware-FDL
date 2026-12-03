@@ -15,6 +15,7 @@
 ## Table of Contents
 - [Abstract](#abstract)
 - [Key Innovations & Architecture](#key-innovations--architecture)
+- [FedHEP v5 & Modular Defense Architecture](#fedhep-v5--modular-defense-architecture)
 - [Audited Empirical Benchmarks](#audited-empirical-benchmarks)
   - [1. Multi-Regime Personalization (FEMNIST & CIFAR-100)](#1-multi-regime-personalization-femnist--cifar-100)
   - [2. Multi-Attack Byzantine Robustness Matrix](#2-multi-attack-byzantine-robustness-matrix)
@@ -192,6 +193,40 @@ Filters client updates exclusively within their active coordinate subspace $\mat
 
 ---
 
+## FedHEP v5 & Modular Defense Architecture
+
+Recent post-submission updates advance **FedHEP** along two independent axes: stronger non-IID personalization (`FedHEP v5`) and a clean plugin architecture for the Byzantine defense pipeline.
+
+### 1. FedHEP v5 Personalization Upgrades (`topo_v51_bal_dl`)
+* **Balanced Softmax on the Global Root Head (`hep_root_loss_mode="balanced_softmax"`):** Adjusts `fc2_root` training logits with local log class priors so absent classes receive zero negative gradient drag and `fc2_root` deltas yield cleaner cluster assignments.
+* **Backbone-Detached Local Head (`hep_detach_local_backbone=True`):** Blocks gradient flow from the private `fc2_local` head back into the shared backbone during collaborative epochs, preventing client-private shortcuts from conflicting when backbones are averaged.
+* **Matched Open-Set Benchmark (CIFAR-100, ResNet-9, 15 clients, 25 rounds, uniform E=3, strict fp32, 3 seeds 42/123/7):**
+  * **Mean Open-Set Accuracy:** **`50.11 ± 0.36%`** (**+5.63 pp** over submitted paper `FedHEP` at `44.48%`, **+0.36 pp** over `FedHEP v4` at `49.75 ± 0.13%`, winning `11/15` regime-seed cells).
+  * **Bottom-10% Tail Fairness:** **`41.11 ± 0.12%`** (**+6.22 pp** over submitted paper `FedHEP` at `34.89%`, beating `FedHEP v4` across all 3 seeds and outperforming `FedBABU`'s `40.31%` tail fairness).
+  * **Overhead:** **0 extra upload bytes** and identical wall-clock speed (`209.0s/run` vs. `v4`'s `209.2s/run`).
+
+### 2. Modular `DefenseHook` Interface (`src/core/defense_hooks.py`, `src/defense/hooks.py`)
+`HierarchicalEnsembleEngine` now delegates Byzantine filtering and robust aggregation through a 5-callback `DefenseHook` (`pre_filter_client_update`, `filter_clustering_signals`, `aggregate_cluster`, `aggregate_global`, `get_round_metrics`) backed by `RoundContext` and `ParameterSlices` (`compute_model_parameter_slices` partitions `model_to_vector` spans across `backbone`, `root_head`, `parent_head`, `local_head`, `buffers`, and `primary_classifier`). `UnifiedDefendedEngine` wraps `MultiTierDefenseHook` without duplicating `run_round()`.
+
+### 3. Multi-GPU Screening & Visualization CLI
+```bash
+# Run FedHEP v5 screening across single or dual GPUs (e.g., 2x T4 / L4 / A100)
+python scripts/run_v5_ablation_screen.py \
+  --dataset cifar100 \
+  --seeds 42,123,7 \
+  --methods topo_v4,topo_v51_bal_dl,topo_v51_bal_dl_cal \
+  --gpus auto \
+  --workers-per-gpu 1
+
+# Generate 300-DPI PNG + vector PDF analysis charts from any completed --out-root
+python -m src.experiments.v5_visualizer \
+  --out-root outputs/hep_v5_screen \
+  --dataset cifar100 \
+  --seeds 42,123,7
+```
+
+---
+
 ## Repository Structure
 
 ```
@@ -236,14 +271,17 @@ Topology-aware-FDL/
 |   |   |-- model.py            # ResNet-9, MultiHeadResNet9, MobileNetV3
 |   |   |-- updater.py          # Local updater with ACLM & binomial weighting
 |   |   |-- hierarchical_ensemble_engine.py # FedHEP 3-tier controller
+|   |   |-- defense_hooks.py    # DefenseHook & ParameterSlices plugin contract
+|   |   |-- unified_defended_engine.py # Thin MultiTierDefenseHook wrapper
 |   |   |-- centralized_engine.py           # Star baseline engine (FedAvg, Ditto, FedRep)
 |   |   \-- aggregator.py       # Consensus & robust aggregators
-|   |-- defense/                # SCCF filtering, norm bounding & trust tracking
+|   |-- defense/                # SCCF filtering, norm bounding, MultiTierDefenseHook & trust tracking
 |   |-- baselines/              # FL baselines (FedAvg, FedProx, SCAFFOLD, Ditto, FedRep, etc.)
 |   |-- data/                   # Data loaders & Dirichlet non-IID partitioners
 |   |-- topologies/             # Dynamic topology & clustering graphs
-|   \-- experiments/            # Experiment runners and metric loggers
+|   \-- experiments/            # Experiment runners, metric loggers & v5_visualizer.py
 |-- scripts/                    # Reproduction & analysis automation
+|   |-- run_v5_ablation_screen.py # Multi-GPU FedHEP v5 lever & multi-seed runner
 |   |-- run_aamas_suite.py      # Unified CLI orchestrator (Jobs 1-5 & finalize)
 |   |-- run_scale_50clients.py  # 50-client scalability sweep
 |   |-- run_mobilenet_benchmark.py # MobileNetV3 edge benchmark

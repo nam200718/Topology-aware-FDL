@@ -1,4 +1,6 @@
 import copy
+from typing import Any, Dict, List, Optional
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -8,6 +10,12 @@ from src.core.base_engine import BaseEngine
 from src.core.interfaces import ClientState
 from src.core.model import vector_to_model, model_to_vector
 from src.data.dataset import get_fast_dataloader
+from src.core.defense_hooks import (
+    DefenseHook,
+    NoOpDefenseHook,
+    RoundContext,
+    compute_model_parameter_slices,
+)
 
 
 def _prediction_entropy(logits: torch.Tensor) -> float:
@@ -61,8 +69,14 @@ class HierarchicalEnsembleEngine(BaseEngine):
     Supports Dual Aggregation, Dynamic Weighting (entropy & loss-calibrated),
     Shared Backbone Multi-Head compute optimization, and Privacy-Preserving Adaptive Update-Similarity Clustering.
     """
-    def __init__(self, config, topology, aggregator, device="cpu"):
+    def __init__(self, config, topology, aggregator, device="cpu", defense_hook: Optional[DefenseHook] = None):
         super().__init__(config, topology, aggregator, device)
+        self.defense_hook: DefenseHook = defense_hook if defense_hook is not None else NoOpDefenseHook()
+        self.param_slices = (
+            compute_model_parameter_slices(self.updater.multihead_model)
+            if hasattr(self.updater, "multihead_model")
+            else None
+        )
 
         # Initialize cluster heads
         self.cluster_heads_state = {}
@@ -171,35 +185,19 @@ class HierarchicalEnsembleEngine(BaseEngine):
         deltas = [s.weights - reference for s in states]
         return reference + self.robust_aggregator.aggregate_deltas(deltas)
 
-    def run_round(self, round_num: int):
+    def _select_participants(self) -> List[int]:
         num_total = self.config.clients.num_clients
-        all_clients = list(range(num_total))
-
-        # Optional partial participation (legacy default: everyone participates)
         fraction = getattr(self.config.clients, "participation_fraction", 1.0)
         if fraction < 1.0:
             k = max(1, int(round(fraction * num_total)))
-            participants = sorted(self.rng.choice(num_total, size=k, replace=False).tolist())
-        else:
-            participants = all_clients
+            return sorted(self.rng.choice(num_total, size=k, replace=False).tolist())
+        return list(range(num_total))
 
-        # 1. Prepare for distribution
-        cluster_updates_parent = {hid: [] for hid in self.cluster_heads_state.keys()}
-        cluster_updates_root = {hid: [] for hid in self.cluster_heads_state.keys()}
-
-        # Round-start references for delta-space robust aggregation
-        root_reference = self.server_weights.clone()
-        parent_references = {
-            hid: self.cluster_heads_state[hid].weights.clone()
-            for hid in self.cluster_heads_state.keys()
-        }
-
-        # Pre-extract cluster head fc2_parent states for shared-backbone multi-head synchronization
-        use_shared_backbone = (
-            getattr(self.config.clients, "compute_optimization_mode", None) == "shared_backbone"
-            and hasattr(self.updater, "multihead_model")
-            and hasattr(self.updater.multihead_model, "fc2_parent")
-        )
+    def _distribute_models(
+        self,
+        participants: List[int],
+        use_shared_backbone: bool,
+    ) -> Dict[int, torch.Tensor]:
         head_parent_states = {}
         if use_shared_backbone:
             expected_len = sum(v.numel() for v in self.updater.multihead_model.state_dict().values())
@@ -209,10 +207,7 @@ class HierarchicalEnsembleEngine(BaseEngine):
 
         weights_before = {}
         for client_id in participants:
-            # Client receives Root model (global server)
             self.clients_state[client_id].weights = self.server_weights.clone()
-
-            # Client receives Parent model (cluster head)
             head_id = self.topology.get_neighbors(client_id)[0]
             if not (use_shared_backbone and getattr(self.config.clients, "hep_slim_state", False)):
                 self.clients_state[client_id].parent_weights = self.cluster_heads_state[head_id].weights.clone()
@@ -220,37 +215,56 @@ class HierarchicalEnsembleEngine(BaseEngine):
                 self.clients_state[client_id].parent_head_state = {
                     k: v.clone() for k, v in head_parent_states[head_id].items()
                 }
-
             weights_before[client_id] = self.server_weights.clone()
+        return weights_before
 
-        use_root_head_cluster = bool(getattr(self.config.clients, "hep_root_head_clustering", False)) and use_shared_backbone
-        root_head_before = self._extract_root_head_vector(self.server_weights) if use_root_head_cluster else None
-
-        # 2. Local Updates
+    def _run_local_updates(
+        self,
+        round_num: int,
+        participants: List[int],
+        weights_before: Dict[int, torch.Tensor],
+        use_root_head_cluster: bool,
+        root_head_before: Optional[torch.Tensor],
+        ctx: RoundContext,
+    ):
+        num_total = self.config.clients.num_clients
         current_lr = self.get_current_lr(round_num)
-        current_deltas = {}
-        current_root_deltas = {}
+        accepted_participants: List[int] = []
+        current_deltas: Dict[int, torch.Tensor] = {}
+        current_root_deltas: Dict[int, torch.Tensor] = {}
+
         for client_id in participants:
             state = self.clients_state[client_id].copy()
             client_ds = self.client_train_datasets[client_id]
 
-            # Calls PyTorchLocalUpdater.update which handles 3 models / multi-head
             updated_state = self.updater.update(
                 state=state,
                 client_dataset=client_ds,
                 config=self.config.clients,
                 rng=self.local_rng,
-                current_lr=current_lr
+                current_lr=current_lr,
             )
-            # Persist cumulative participation for S-AFR's dynamic tau_0
-            # Read and increment before updating self.clients_state[client_id]
             updated_state.participation_count = (
                 getattr(self.clients_state[client_id], "participation_count", 0) + 1
             )
             self.clients_state[client_id] = updated_state
 
-            # Compute client model update vector (delta)
+            if getattr(updated_state, "active_mask", None) is not None:
+                ctx.active_masks[client_id] = updated_state.active_mask
+
             delta = (updated_state.weights - weights_before[client_id]).detach()
+            accepted, updated_state = self.defense_hook.pre_filter_client_update(
+                round_num, client_id, updated_state, delta, ctx
+            )
+            self.clients_state[client_id] = updated_state
+            self.last_sampled_round[client_id] = round_num
+            if hasattr(self, "_emit_heartbeat"):
+                self._emit_heartbeat(round_num=round_num, client_id=client_id)
+
+            if not accepted:
+                continue
+
+            accepted_participants.append(client_id)
             current_deltas[client_id] = delta
             if use_root_head_cluster and root_head_before is not None:
                 r_delta = (self._extract_root_head_vector(updated_state.weights) - root_head_before).detach().cpu()
@@ -263,39 +277,79 @@ class HierarchicalEnsembleEngine(BaseEngine):
                 else:
                     self.all_root_head_deltas[client_id] = r_delta.clone()
             else:
-                # Maintain EMA of client update deltas across rounds for partial-participation clustering
                 if client_id in self.all_client_deltas:
                     self.all_client_deltas[client_id] = 0.5 * self.all_client_deltas[client_id] + 0.5 * delta
                 else:
                     self.all_client_deltas[client_id] = delta.clone()
-            self.last_sampled_round[client_id] = round_num
-            if hasattr(self, "_emit_heartbeat"):
-                self._emit_heartbeat(round_num=round_num, client_id=client_id)
 
-        # Track directional cluster affinity for Top-2 head routing at eval time
-        if self.cluster_method == "update_similarity":
-            aff_deltas = current_root_deltas if use_root_head_cluster else current_deltas
+        return accepted_participants, current_deltas, current_root_deltas
+
+    def _apply_parent_gate(self, round_num: int, obs_clients: List[int], delta_pool: Dict[int, torch.Tensor]):
+        gate = getattr(self.config.clients, "parent_gate_min_gap", None)
+        if gate is None:
+            return
+        if not hasattr(self, "_parent_static_enabled"):
+            self._parent_static_enabled = bool(getattr(self.config.clients, "enable_parent_head", True))
+        if getattr(self.config.clients, "hep_loo_parent_gate", False):
+            gap = self._loo_cluster_separability(obs_clients, delta_pool)
+            self.parent_gate_gap = gap
+            self.config.clients.enable_parent_head = bool(self._parent_static_enabled and gap > gate)
+            print(
+                f"[Round {round_num}] LOO Parent-tier gate: separability gap={gap:.3f} "
+                f"(> {gate}) -> parent_head={'ON' if self.config.clients.enable_parent_head else 'OFF'}"
+            )
+            return
+        aff = self._client_cluster_affinities(obs_clients, delta_pool)
+        if aff:
+            gap = float(np.mean([own - other for own, other in aff.values()]))
+            self.parent_gate_gap = gap
+            self.config.clients.enable_parent_head = bool(self._parent_static_enabled and gap >= gate)
+            print(
+                f"[Round {round_num}] Parent-tier gate: separability gap={gap:.3f} "
+                f"(min {gate}) -> parent_head={'ON' if self.config.clients.enable_parent_head else 'OFF'}"
+            )
+
+    def _update_clustering(
+        self,
+        round_num: int,
+        participants: List[int],
+        accepted_participants: List[int],
+        current_deltas: Dict[int, torch.Tensor],
+        current_root_deltas: Dict[int, torch.Tensor],
+        use_root_head_cluster: bool,
+        ctx: RoundContext,
+    ):
+        if self.cluster_method != "update_similarity":
+            return
+
+        num_total = self.config.clients.num_clients
+        fraction = getattr(self.config.clients, "participation_fraction", 1.0)
+        aff_deltas = current_root_deltas if use_root_head_cluster else current_deltas
+        if accepted_participants:
             self.client_cluster_affinities.update(
-                self._client_cluster_affinities(participants, aff_deltas))
+                self._client_cluster_affinities(accepted_participants, aff_deltas)
+            )
 
-        # --- Adaptive Update-Similarity Clustering Controller ---
-        if self.cluster_method == "update_similarity" and use_root_head_cluster:
-            k_clusters = min(self.topology.num_clusters, len(self.all_root_head_deltas))
+        if use_root_head_cluster:
+            filtered_signals = self.defense_hook.filter_clustering_signals(
+                round_num, self.all_root_head_deltas, ctx
+            )
+            k_clusters = min(self.topology.num_clusters, len(filtered_signals))
             recluster_every = (
                 max(1, int(round(num_total / max(1, len(participants)))))
                 if fraction < 1.0
                 else max(1, self.config.num_rounds // max(1, self.topology.num_clusters))
             )
             if (
-                len(self.all_root_head_deltas) >= k_clusters
+                len(filtered_signals) >= k_clusters
                 and k_clusters >= 2
                 and (round_num == 1 or round_num % recluster_every == 0)
             ):
                 from sklearn.cluster import AgglomerativeClustering
                 from sklearn.metrics.pairwise import cosine_distances
 
-                obs = sorted(self.all_root_head_deltas.keys())
-                mat = np.stack([self.all_root_head_deltas[c].numpy() for c in obs], axis=0)
+                obs = sorted(filtered_signals.keys())
+                mat = np.stack([filtered_signals[c].numpy() for c in obs], axis=0)
                 prev_to_head = {}
                 if round_num > 1:
                     try:
@@ -304,11 +358,8 @@ class HierarchicalEnsembleEngine(BaseEngine):
                         prev_to_head = {}
 
                 row_norms = np.linalg.norm(mat, axis=1, keepdims=True)
-                if np.any(row_norms <= 1e-12):
-                    mat_safe = np.where(row_norms > 1e-12, mat, 1e-12)
-                    d_mat = np.clip(cosine_distances(mat_safe), 0.0, 2.0)
-                else:
-                    d_mat = np.clip(cosine_distances(mat), 0.0, 2.0)
+                mat_safe = np.where(row_norms > 1e-12, mat, 1e-12) if np.any(row_norms <= 1e-12) else mat
+                d_mat = np.clip(cosine_distances(mat_safe), 0.0, 2.0)
 
                 if np.isfinite(d_mat).all():
                     raw_labels = AgglomerativeClustering(
@@ -330,62 +381,37 @@ class HierarchicalEnsembleEngine(BaseEngine):
                         f"[Round {round_num}] Root-head Agglomerative Clustering updated "
                         f"{len(obs)} client(s) across {k_clusters} cluster(s)."
                     )
+                    self._apply_parent_gate(round_num, obs, filtered_signals)
+            return
 
-                    gate = getattr(self.config.clients, "parent_gate_min_gap", None)
-                    if gate is not None:
-                        if not hasattr(self, "_parent_static_enabled"):
-                            self._parent_static_enabled = bool(getattr(self.config.clients, "enable_parent_head", True))
-                        if getattr(self.config.clients, "hep_loo_parent_gate", False):
-                            gap = self._loo_cluster_separability(obs, self.all_root_head_deltas)
-                            self.parent_gate_gap = gap
-                            self.config.clients.enable_parent_head = bool(self._parent_static_enabled and gap > gate)
-                            print(
-                                f"[Round {round_num}] LOO Parent-tier gate: separability gap={gap:.3f} "
-                                f"(> {gate}) -> parent_head={'ON' if self.config.clients.enable_parent_head else 'OFF'}"
-                            )
-                        else:
-                            aff = self._client_cluster_affinities(obs, self.all_root_head_deltas)
-                            if aff:
-                                gap = float(np.mean([own - other for own, other in aff.values()]))
-                                self.parent_gate_gap = gap
-                                self.config.clients.enable_parent_head = bool(self._parent_static_enabled and gap >= gate)
-                                print(
-                                    f"[Round {round_num}] Parent-tier gate: separability gap={gap:.3f} "
-                                    f"(min {gate}) -> parent_head={'ON' if self.config.clients.enable_parent_head else 'OFF'}"
-                                )
-        elif self.cluster_method == "update_similarity" and hasattr(self.topology, "build_update_similarity"):
-            should_recluster = False
-            is_initial_trigger = False
+        if not hasattr(self.topology, "build_update_similarity"):
+            return
 
-            if not self.has_initial_clustered:
-                # 1. Adaptive Warm-Up Trigger (Directional Stability)
-                if round_num >= self.warmup_min_rounds:
-                    if self.prev_update_deltas:
-                        stabilities = []
-                        for cid in participants:
-                            if cid in self.prev_update_deltas:
-                                d_prev = self.prev_update_deltas[cid]
-                                d_curr = current_deltas[cid]
-                                n_p = torch.norm(d_prev)
-                                n_c = torch.norm(d_curr)
-                                if n_p > 1e-8 and n_c > 1e-8:
-                                    sim = (torch.dot(d_prev, d_curr) / (n_p * n_c)).item()
-                                    stabilities.append(sim)
-                        avg_stability = float(np.mean(stabilities)) if stabilities else 0.0
-                    else:
-                        avg_stability = 0.0
-
-                    if avg_stability >= self.stability_threshold or round_num >= self.warmup_max_rounds:
-                        should_recluster = True
-                        is_initial_trigger = True
-            else:
-                # 2. Adaptive Re-Clustering Trigger (Client Misalignment Detection)
-                misaligned_count = self._count_misaligned_clients(participants, current_deltas)
-                misaligned_ratio = misaligned_count / len(participants)
-                if misaligned_ratio > self.misaligned_ratio_trigger:
+        should_recluster = False
+        is_initial_trigger = False
+        if not self.has_initial_clustered:
+            if round_num >= self.warmup_min_rounds:
+                stabilities = []
+                for cid in accepted_participants:
+                    if cid in self.prev_update_deltas:
+                        d_prev = self.prev_update_deltas[cid]
+                        d_curr = current_deltas[cid]
+                        n_p, n_c = torch.norm(d_prev), torch.norm(d_curr)
+                        if n_p > 1e-8 and n_c > 1e-8:
+                            stabilities.append((torch.dot(d_prev, d_curr) / (n_p * n_c)).item())
+                avg_stability = float(np.mean(stabilities)) if stabilities else 0.0
+                if avg_stability >= self.stability_threshold or round_num >= self.warmup_max_rounds:
                     should_recluster = True
+                    is_initial_trigger = True
+        elif accepted_participants:
+            misaligned_count = self._count_misaligned_clients(accepted_participants, current_deltas)
+            if (misaligned_count / len(accepted_participants)) > self.misaligned_ratio_trigger:
+                should_recluster = True
 
-            if should_recluster:
+        if should_recluster:
+            raw_pool = self.all_client_deltas if len(self.all_client_deltas) > len(current_deltas) else current_deltas
+            cluster_deltas_pool = self.defense_hook.filter_clustering_signals(round_num, raw_pool, ctx)
+            if cluster_deltas_pool:
                 prev_to_head = {}
                 if not is_initial_trigger:
                     try:
@@ -393,12 +419,10 @@ class HierarchicalEnsembleEngine(BaseEngine):
                     except Exception:
                         prev_to_head = {}
 
-                # Under partial participation, cluster over all clients observed so far via EMA deltas
-                cluster_deltas_pool = self.all_client_deltas if len(self.all_client_deltas) > len(current_deltas) else current_deltas
                 self.topology.build_update_similarity(
                     num_clients=num_total,
                     client_update_vectors=cluster_deltas_pool,
-                    seed=self.config.env.seed + round_num
+                    seed=self.config.env.seed + round_num,
                 )
 
                 if prev_to_head and hasattr(self.topology, "client_to_head"):
@@ -415,79 +439,70 @@ class HierarchicalEnsembleEngine(BaseEngine):
                     print(f"[Round {round_num}] Triggered Initial Update-Similarity Clustering. Resetting cluster heads to global model.")
                     for hid in self.cluster_heads_state.keys():
                         self.cluster_heads_state[hid].weights = self.server_weights.clone()
-                    for cid in participants:
+                    for cid in accepted_participants:
                         self.clients_state[cid].parent_head_state = None
                         self.clients_state[cid].local_head_state = None
                     self.has_initial_clustered = True
                 else:
                     print(f"[Round {round_num}] Triggered Adaptive Re-Clustering due to client misalignment (>{100*self.misaligned_ratio_trigger:.0f}%). Carrying over head weights.")
 
-                # L4: gate the Parent tier on cluster separability.
-                gate = getattr(self.config.clients, "parent_gate_min_gap", None)
-                if gate is not None:
-                    if not hasattr(self, "_parent_static_enabled"):
-                        self._parent_static_enabled = bool(getattr(self.config.clients, "enable_parent_head", True))
-                    if getattr(self.config.clients, "hep_loo_parent_gate", False):
-                        gap = self._loo_cluster_separability(list(cluster_deltas_pool.keys()), cluster_deltas_pool)
-                        self.parent_gate_gap = gap
-                        self.config.clients.enable_parent_head = bool(self._parent_static_enabled and gap > gate)
-                        print(f"[Round {round_num}] LOO Parent-tier gate: separability gap={gap:.3f} "
-                              f"(> {gate}) -> parent_head={'ON' if self.config.clients.enable_parent_head else 'OFF'}")
-                    else:
-                        aff = self._client_cluster_affinities(list(cluster_deltas_pool.keys()), cluster_deltas_pool)
-                        if aff:
-                            gap = float(np.mean([own - other for own, other in aff.values()]))
-                            self.parent_gate_gap = gap
-                            self.config.clients.enable_parent_head = bool(self._parent_static_enabled and gap >= gate)
-                            print(f"[Round {round_num}] Parent-tier gate: separability gap={gap:.3f} "
-                                  f"(min {gate}) -> parent_head={'ON' if self.config.clients.enable_parent_head else 'OFF'}")
+                self._apply_parent_gate(round_num, list(cluster_deltas_pool.keys()), cluster_deltas_pool)
 
-            self.prev_update_deltas.update(current_deltas)
+        self.prev_update_deltas.update(current_deltas)
 
-        # Re-pack contributions for parent and root aggregation
-        for client_id in participants:
-            updated_state = self.clients_state[client_id]
-            head_id = self.topology.get_neighbors(client_id)[0]
-
-            s_parent = updated_state.copy()
-            if updated_state.parent_weights is not None:
-                s_parent.weights = updated_state.parent_weights
-            cluster_updates_parent[head_id].append(s_parent)
-            cluster_updates_root[head_id].append(updated_state)
-
-        # Check inter-client update similarity for topology cluster gating (O(N*K) centroid-based similarity)
-        avg_pairwise_sim = 0.0 if use_root_head_cluster else self._avg_intra_cluster_similarity(participants, current_deltas)
-
-        # 3. Intra-cluster Aggregation (Heads aggregate parent models)
+    def _aggregate_clusters(
+        self,
+        round_num: int,
+        cluster_updates_parent: Dict[int, List[ClientState]],
+        parent_references: Dict[int, torch.Tensor],
+        current_deltas: Dict[int, torch.Tensor],
+        use_root_head_cluster: bool,
+        avg_pairwise_sim: float,
+        ctx: RoundContext,
+    ):
+        num_total = self.config.clients.num_clients
         for hid, states in cluster_updates_parent.items():
-            if states:
-                if (not use_root_head_cluster) and avg_pairwise_sim > self.cluster_sync_sim_threshold:
-                    # Low non-IID / IID regime: Cluster heads synchronize with global server
-                    # to prevent artificial sub-cluster fragmentation
-                    new_weights = self.server_weights.clone()
-                else:
-                    new_weights = self._aggregate_states_robustly(states, parent_references[hid])
-                member_deltas = [current_deltas[s.client_id] for s in states if s.client_id in current_deltas]
-                n_k = sum(1 for cid in range(num_total) if self.topology.get_neighbors(cid)[0] == hid)
-                self._apply_cluster_momentum(hid, new_weights, intra_cluster_deltas=member_deltas, cluster_size=n_k)
+            if not states:
+                continue
+            hook_out = self.defense_hook.aggregate_cluster(
+                round_num, hid, states, parent_references[hid], ctx
+            )
+            if hook_out is not None:
+                new_weights = hook_out
+            elif (not use_root_head_cluster) and avg_pairwise_sim > self.cluster_sync_sim_threshold:
+                new_weights = self.server_weights.clone()
+            else:
+                new_weights = self._aggregate_states_robustly(states, parent_references[hid])
+            member_deltas = [current_deltas[s.client_id] for s in states if s.client_id in current_deltas]
+            n_k = sum(1 for cid in range(num_total) if self.topology.get_neighbors(cid)[0] == hid)
+            self._apply_cluster_momentum(hid, new_weights, intra_cluster_deltas=member_deltas, cluster_size=n_k)
 
-        # 4. Global Aggregation (Server aggregates root models)
-        all_root_contributions = []
-        for hid, states in cluster_updates_root.items():
-            all_root_contributions.extend(states)
+    def _aggregate_global(
+        self,
+        round_num: int,
+        all_root_contributions: List[ClientState],
+        root_reference: torch.Tensor,
+        ctx: RoundContext,
+    ):
+        if not all_root_contributions:
+            return
+        expected = len(root_reference)
+        bad = [s.client_id for s in all_root_contributions if len(s.weights) != expected]
+        if bad:
+            print(f"[warn] dropping client updates with unexpected sizes: {bad}")
+            all_root_contributions = [s for s in all_root_contributions if len(s.weights) == expected]
+        if not all_root_contributions:
+            return
+        hook_out = self.defense_hook.aggregate_global(
+            round_num, all_root_contributions, root_reference, ctx
+        )
+        if hook_out is not None:
+            self.server_weights = hook_out
+        else:
+            self.server_weights = self._aggregate_states_robustly(all_root_contributions, root_reference)
 
-        if all_root_contributions:
-            expected = len(root_reference)
-            bad = [s.client_id for s in all_root_contributions if len(s.weights) != expected]
-            if bad:
-                print(f"[warn] dropping client updates with unexpected sizes: {bad}")
-                all_root_contributions = [s for s in all_root_contributions if len(s.weights) == expected]
-            if all_root_contributions:
-                self.server_weights = self._aggregate_states_robustly(all_root_contributions, root_reference)
-
-        self._loo_gate_history.append(bool(getattr(self.config.clients, "enable_parent_head", True)))
-
-        # Metrics (skipped rounds log a lightweight row; final round always evaluated)
+    def _record_round_metrics(self, round_num: int, participants: List[int], ctx: RoundContext):
+        num_total = self.config.clients.num_clients
         if not self.should_evaluate(round_num):
             self.metrics.log_round({
                 "round": round_num,
@@ -498,8 +513,7 @@ class HierarchicalEnsembleEngine(BaseEngine):
             return
 
         acc, test_loss = self.evaluate_model(self.server_weights)
-
-        round_data = {
+        round_data: Dict[str, Any] = {
             "round": round_num,
             "test_accuracy": acc,
             "test_loss": test_loss,
@@ -531,7 +545,11 @@ class HierarchicalEnsembleEngine(BaseEngine):
             round_data["ensemble_test_loss"] = ens_loss
             round_data["open_test_accuracy"] = float(getattr(self, "_last_open_acc", ens_acc))
             round_data["closed_test_accuracy"] = float(getattr(self, "_last_closed_acc", ens_acc))
-            # Final-round fairness artifact: worst-decile + raw per-client dump
+            if self._last_per_client_accuracy:
+                accs = sorted(self._last_per_client_accuracy.values())
+                round_data["worst_client_min_accuracy"] = float(accs[0])
+                round_data["rawlsian_min_accuracy"] = float(accs[0])
+                round_data["accuracy_variance"] = float(np.var(accs))
             if round_num == self.config.num_rounds and self._last_per_client_accuracy:
                 accs = sorted(self._last_per_client_accuracy.values())
                 k = max(1, int(np.ceil(0.1 * len(accs))))
@@ -547,7 +565,85 @@ class HierarchicalEnsembleEngine(BaseEngine):
                     for cid, acc in sorted(self._last_per_client_accuracy.items())
                 }
 
+        hook_metrics = self.defense_hook.get_round_metrics(round_num, ctx)
+        if hook_metrics:
+            round_data.update(hook_metrics)
+
         self.metrics.log_round(round_data)
+
+    def run_round(self, round_num: int):
+        participants = self._select_participants()
+        cluster_updates_parent = {hid: [] for hid in self.cluster_heads_state.keys()}
+        cluster_updates_root = {hid: [] for hid in self.cluster_heads_state.keys()}
+
+        root_reference = self.server_weights.clone()
+        parent_references = {
+            hid: self.cluster_heads_state[hid].weights.clone()
+            for hid in self.cluster_heads_state.keys()
+        }
+        use_shared_backbone = (
+            getattr(self.config.clients, "compute_optimization_mode", None) == "shared_backbone"
+            and hasattr(self.updater, "multihead_model")
+            and hasattr(self.updater.multihead_model, "fc2_parent")
+        )
+        use_root_head_cluster = bool(getattr(self.config.clients, "hep_root_head_clustering", False)) and use_shared_backbone
+        root_head_before = self._extract_root_head_vector(self.server_weights) if use_root_head_cluster else None
+
+        ctx = RoundContext(
+            round_num=round_num,
+            participants=participants,
+            num_total_clients=self.config.clients.num_clients,
+            root_reference=root_reference,
+            parent_references=parent_references,
+            default_aggregator=self.aggregator,
+            clients_state=self.clients_state,
+            param_slices=self.param_slices,
+        )
+
+        weights_before = self._distribute_models(participants, use_shared_backbone)
+        accepted_participants, current_deltas, current_root_deltas = self._run_local_updates(
+            round_num, participants, weights_before, use_root_head_cluster, root_head_before, ctx
+        )
+        self._update_clustering(
+            round_num,
+            participants,
+            accepted_participants,
+            current_deltas,
+            current_root_deltas,
+            use_root_head_cluster,
+            ctx,
+        )
+
+        for client_id in accepted_participants:
+            updated_state = self.clients_state[client_id]
+            head_id = self.topology.get_neighbors(client_id)[0]
+            s_parent = updated_state.copy()
+            if updated_state.parent_weights is not None:
+                s_parent.weights = updated_state.parent_weights
+            cluster_updates_parent[head_id].append(s_parent)
+            cluster_updates_root[head_id].append(updated_state)
+
+        avg_pairwise_sim = (
+            0.0 if use_root_head_cluster
+            else self._avg_intra_cluster_similarity(accepted_participants, current_deltas)
+        )
+        self._aggregate_clusters(
+            round_num,
+            cluster_updates_parent,
+            parent_references,
+            current_deltas,
+            use_root_head_cluster,
+            avg_pairwise_sim,
+            ctx,
+        )
+
+        all_root_contributions = []
+        for states in cluster_updates_root.values():
+            all_root_contributions.extend(states)
+        self._aggregate_global(round_num, all_root_contributions, root_reference, ctx)
+
+        self._loo_gate_history.append(bool(getattr(self.config.clients, "enable_parent_head", True)))
+        self._record_round_metrics(round_num, participants, ctx)
 
     # ------------------------------------------------------------------
     # Clustering controller helpers
@@ -725,6 +821,171 @@ class HierarchicalEnsembleEngine(BaseEngine):
             return (0.0, 0.0, 1.0)
         return (w_local / total, w_parent / total, w_root / total)
 
+    def _post_agg_calibrate_client(
+        self,
+        client_id: int,
+        multi_model,
+        state: ClientState,
+        global_root_state: Dict[str, torch.Tensor],
+        parent_state: Optional[Dict[str, torch.Tensor]],
+        enable_parent: bool,
+    ):
+        """Deployment-time cached linear head + simplex calibration on server_weights.
+
+        Runs a single no-grad feature pass over the client's local training set using
+        the current `multi_model` (with `server_weights` loaded), clones `fc2_local`
+        (and optional feature adapter) into temporary objects, and solves the MAP-KL
+        simplex without mutating `state` or `multi_model`.
+        """
+        clients_cfg = self.config.clients
+        train_ds = self.client_train_datasets[client_id]
+        if len(train_ds) == 0 or not hasattr(multi_model, "extract_features"):
+            return None, None, getattr(state, "head_logit_scales", None), getattr(state, "ensemble_alpha", None)
+
+        multi_model.eval()
+        cal_loader = get_fast_dataloader(train_ds, batch_size=min(len(train_ds), 1024), shuffle=False)
+        feats, labs = [], []
+        with torch.no_grad():
+            for imgs, y in cal_loader:
+                imgs, y = imgs.to(self.device), y.to(self.device)
+                feats.append(multi_model.extract_features(imgs))
+                labs.append(y)
+        if not feats:
+            return None, None, getattr(state, "head_logit_scales", None), getattr(state, "ensemble_alpha", None)
+
+        H = torch.cat(feats, dim=0)
+        Y = torch.cat(labs, dim=0)
+        if H.shape[0] == 0:
+            return None, None, getattr(state, "head_logit_scales", None), getattr(state, "ensemble_alpha", None)
+
+        num_classes = self.updater.num_classes
+        r_skew, active_mask, class_counts, w_cls_cached = self.updater._get_cached_label_stats(
+            state, train_ds, num_classes
+        )
+        active_mask = active_mask.to(self.device)
+        class_counts = class_counts.to(self.device)
+        active_mask_row = active_mask.unsqueeze(0)
+
+        freq_gamma = float(getattr(clients_cfg, "aclm_freq_gamma", 0.5))
+        if freq_gamma <= 0.0:
+            cls_w = None
+        elif abs(freq_gamma - 0.5) < 1e-6 and w_cls_cached is not None:
+            cls_w = w_cls_cached.to(self.device)
+        elif class_counts.sum() > 0:
+            w_tmp = (1.0 / (class_counts ** freq_gamma + 1e-4)) * active_mask.float()
+            cls_w = w_tmp / (w_tmp[w_tmp > 0].mean() + 1e-8)
+        else:
+            cls_w = None
+
+        tmp_local = copy.deepcopy(multi_model.fc2_local).to(self.device)
+        tmp_local.train()
+
+        use_adapter = bool(getattr(clients_cfg, "hep_feature_adapter", False))
+        adapter_pair = None
+        if use_adapter:
+            saved_adp = getattr(state, "local_feature_adapter", None)
+            feat_dim = int(H.shape[1])
+            if (
+                isinstance(saved_adp, dict)
+                and "gamma" in saved_adp
+                and "beta" in saved_adp
+                and saved_adp["gamma"].numel() == feat_dim
+            ):
+                gamma = saved_adp["gamma"].detach().to(self.device).clone().requires_grad_(True)
+                beta = saved_adp["beta"].detach().to(self.device).clone().requires_grad_(True)
+            else:
+                gamma = torch.ones(feat_dim, dtype=H.dtype, device=self.device, requires_grad=True)
+                beta = torch.zeros(feat_dim, dtype=H.dtype, device=self.device, requires_grad=True)
+            adapter_pair = (gamma, beta)
+
+        local_head_wd = float(getattr(clients_cfg, "hep_local_head_wd", 1e-4))
+        param_groups = [{"params": list(tmp_local.parameters()), "weight_decay": local_head_wd}]
+        if adapter_pair is not None:
+            param_groups.append({"params": [adapter_pair[0], adapter_pair[1]], "weight_decay": 0.0})
+
+        cal_opt = torch.optim.SGD(
+            param_groups,
+            lr=float(getattr(clients_cfg, "local_lr", 0.05)),
+            momentum=0.9,
+            nesterov=True,
+            foreach=self.updater._use_foreach(),
+        )
+        cal_epochs = max(1, int(getattr(clients_cfg, "hep_post_agg_head_epochs", 3)))
+        bs = max(1, min(int(getattr(clients_cfg, "local_batch_size", 32)), H.shape[0]))
+        mask_row = active_mask_row if getattr(clients_cfg, "active_class_loss_mask", True) else None
+        fork_devices = (
+            [self.device]
+            if str(self.device).startswith("cuda") and torch.cuda.is_available()
+            else []
+        )
+        with torch.random.fork_rng(devices=fork_devices, enabled=True):
+            cal_seed = int(getattr(self.config.env, "seed", 42)) * 1009 + int(client_id) * 37
+            torch.manual_seed(cal_seed)
+            if fork_devices:
+                torch.cuda.manual_seed_all(cal_seed)
+            self.updater._train_head_on_cache(
+                tmp_local,
+                H,
+                Y,
+                cal_opt,
+                epochs=cal_epochs,
+                batch_size=bs,
+                active_mask_row=mask_row,
+                class_weights=cls_w,
+                loss_scale=1.0,
+                feature_adapter=adapter_pair,
+                adapter_wd=float(getattr(clients_cfg, "hep_feature_adapter_wd", 1e-2)),
+            )
+        tmp_local.eval()
+
+        cal_adapter = (
+            (adapter_pair[0].detach(), adapter_pair[1].detach())
+            if adapter_pair is not None
+            else None
+        )
+        with torch.no_grad():
+            H_loc = H * cal_adapter[0] + cal_adapter[1] if cal_adapter is not None else H
+            Lg = tmp_local(H_loc)
+            if parent_state is not None:
+                Pg = F.linear(H, parent_state["weight"].to(self.device), parent_state.get("bias", None).to(self.device) if parent_state.get("bias") is not None else None)
+            else:
+                Pg = multi_model.fc2_parent(H)
+            Rg = F.linear(H, global_root_state["weight"].to(self.device), global_root_state.get("bias", None).to(self.device) if global_root_state.get("bias") is not None else None)
+
+            if getattr(clients_cfg, "hep_norm_blend_logits", False):
+                std_mask = active_mask if getattr(clients_cfg, "active_class_loss_mask", True) else None
+                sl = self.updater._active_logit_std(Lg, std_mask)
+                sp = self.updater._active_logit_std(Pg, std_mask)
+                sr = self.updater._active_logit_std(Rg, std_mask)
+                cal_scales = [float(sl.item()), float(sp.item()), float(sr.item())]
+                Ln, Pn, Rn = Lg / sl, Pg / sp, Rg / sr
+            else:
+                cal_scales = getattr(state, "head_logit_scales", None)
+                Ln, Pn, Rn = Lg, Pg, Rg
+
+            cal_alpha = getattr(state, "ensemble_alpha", None)
+            if getattr(clients_cfg, "hep_exact_simplex_alpha", False):
+                simplex_prior = None
+                if getattr(clients_cfg, "hep_map_simplex_prior", False):
+                    lw_r, lw_p, lw_l = self.updater._alloc_steps_binomial(
+                        r_skew,
+                        int(getattr(clients_cfg, "total_local_steps", 3)),
+                        float(getattr(clients_cfg, "binomial_anchor_min", 0.0)),
+                        num_classes=num_classes,
+                        local_classes=int(active_mask.sum().item()),
+                        num_clusters=getattr(clients_cfg, "num_clusters", 3),
+                        enable_parent_head=True,
+                    )
+                    if not enable_parent:
+                        lw_r, lw_p = lw_r + lw_p, 0.0
+                    simplex_prior = torch.tensor([lw_l, lw_p, lw_r], dtype=torch.float32, device=self.device)
+                w_exact = self.updater._solve_exact_nll_simplex(
+                    Ln, Pn, Rn, Y, mask_row, parent_on=enable_parent, prior=simplex_prior
+                )
+                cal_alpha = w_exact.detach().cpu().tolist()
+
+        return tmp_local, cal_adapter, cal_scales, cal_alpha
+
     def evaluate_ensemble(self, round_num: int = None):
         """
         Evaluate an ensemble of Root, Parent, and Local models.
@@ -815,13 +1076,52 @@ class HierarchicalEnsembleEngine(BaseEngine):
                 never_participated = getattr(state, "participation_count", 0) == 0
 
                 # Load cluster parent head and client local head
+                cur_parent_sd = None
                 if head_id in cluster_parent_states:
-                    multi_model.fc2_parent.load_state_dict(cluster_parent_states[head_id])
+                    cur_parent_sd = cluster_parent_states[head_id]
+                    multi_model.fc2_parent.load_state_dict(cur_parent_sd)
                 elif state.parent_head_state is not None:
-                    multi_model.fc2_parent.load_state_dict(state.parent_head_state)
+                    cur_parent_sd = state.parent_head_state
+                    multi_model.fc2_parent.load_state_dict(cur_parent_sd)
                 if state.local_head_state is not None:
                     multi_model.fc2_local.load_state_dict(state.local_head_state)
                 multi_model.fc2_root.load_state_dict(global_root_state)
+
+                local_head_eval = multi_model.fc2_local
+                eval_scales = getattr(state, "head_logit_scales", None)
+                eval_alpha = getattr(state, "ensemble_alpha", None)
+                local_adapter = None
+                if getattr(clients_cfg, "hep_feature_adapter", False):
+                    saved_adp = getattr(state, "local_feature_adapter", None)
+                    if isinstance(saved_adp, dict) and "gamma" in saved_adp and "beta" in saved_adp:
+                        local_adapter = (
+                            saved_adp["gamma"].detach().to(self.device),
+                            saved_adp["beta"].detach().to(self.device),
+                        )
+
+                if getattr(clients_cfg, "hep_post_agg_calibrate", False):
+                    vector_to_model(server_w_dev, multi_model)
+                    if cur_parent_sd is not None:
+                        multi_model.fc2_parent.load_state_dict(cur_parent_sd)
+                    if state.local_head_state is not None:
+                        multi_model.fc2_local.load_state_dict(state.local_head_state)
+                    multi_model.fc2_root.load_state_dict(global_root_state)
+                    cal_head, cal_adp, cal_scales, cal_alpha = self._post_agg_calibrate_client(
+                        client_id=client_id,
+                        multi_model=multi_model,
+                        state=state,
+                        global_root_state=global_root_state,
+                        parent_state=cur_parent_sd,
+                        enable_parent=getattr(self.config.clients, "enable_parent_head", True),
+                    )
+                    if cal_head is not None:
+                        local_head_eval = cal_head
+                    if cal_adp is not None:
+                        local_adapter = cal_adp
+                    if cal_scales is not None:
+                        eval_scales = cal_scales
+                    if cal_alpha is not None:
+                        eval_alpha = cal_alpha
 
                 fixed_blend_weights = self._safr_blend_weights(state, client_id, round_num, iid_threshold)
 
@@ -846,9 +1146,14 @@ class HierarchicalEnsembleEngine(BaseEngine):
                         labels = self.test_dataset.labels[idxs]
                         logits_root = logits_root_all[idxs]
                         logits_parent = multi_model.fc2_parent(c_feats)
-                        logits_local = multi_model.fc2_local(c_feats)
+                        c_feats_local = (
+                            c_feats * local_adapter[0] + local_adapter[1]
+                            if local_adapter is not None
+                            else c_feats
+                        )
+                        logits_local = local_head_eval(c_feats_local)
 
-                        scales = getattr(state, "head_logit_scales", None)
+                        scales = eval_scales
                         if scales is not None and len(scales) == 3:
                             logits_local = logits_local / max(1e-6, float(scales[0]))
                             logits_parent = logits_parent / max(1e-6, float(scales[1]))
@@ -856,12 +1161,12 @@ class HierarchicalEnsembleEngine(BaseEngine):
 
                         b_weights = fixed_blend_weights
                         if b_weights is None:
-                            if getattr(clients_cfg, "hep_exact_simplex_alpha", False) and getattr(state, "ensemble_alpha", None) is not None and len(state.ensemble_alpha) == 3:
-                                b_weights = tuple(float(v) for v in state.ensemble_alpha)
+                            if getattr(clients_cfg, "hep_exact_simplex_alpha", False) and eval_alpha is not None and len(eval_alpha) == 3:
+                                b_weights = tuple(float(v) for v in eval_alpha)
                             else:
                                 dynamic = compute_head_weights(
                                     weighting_mode, logits_root, logits_parent, logits_local,
-                                    state.head_losses, getattr(state, "ensemble_alpha", None),
+                                    state.head_losses, eval_alpha,
                                     loss_beta, tau, static_weights)
                                 b_weights = self._apply_top2_routing(dynamic, client_id)
                         w_local, w_parent, w_root = b_weights
@@ -946,9 +1251,20 @@ class HierarchicalEnsembleEngine(BaseEngine):
                 with torch.no_grad():
                     for images, labels in test_loader:
                         images, labels = images.to(self.device), labels.to(self.device)
-                        logits_root, logits_parent, logits_local = multi_model(images, head="all")
+                        if (local_adapter is not None or local_head_eval is not multi_model.fc2_local) and hasattr(multi_model, "extract_features"):
+                            c_feats = multi_model.extract_features(images)
+                            logits_root = multi_model.fc2_root(c_feats)
+                            logits_parent = multi_model.fc2_parent(c_feats)
+                            c_feats_local = (
+                                c_feats * local_adapter[0] + local_adapter[1]
+                                if local_adapter is not None
+                                else c_feats
+                            )
+                            logits_local = local_head_eval(c_feats_local)
+                        else:
+                            logits_root, logits_parent, logits_local = multi_model(images, head="all")
 
-                        scales = getattr(state, "head_logit_scales", None)
+                        scales = eval_scales
                         if scales is not None and len(scales) == 3:
                             logits_local = logits_local / max(1e-6, float(scales[0]))
                             logits_parent = logits_parent / max(1e-6, float(scales[1]))
@@ -956,12 +1272,12 @@ class HierarchicalEnsembleEngine(BaseEngine):
 
                         b_weights = fixed_blend_weights
                         if b_weights is None:
-                            if getattr(clients_cfg, "hep_exact_simplex_alpha", False) and getattr(state, "ensemble_alpha", None) is not None and len(state.ensemble_alpha) == 3:
-                                b_weights = tuple(float(v) for v in state.ensemble_alpha)
+                            if getattr(clients_cfg, "hep_exact_simplex_alpha", False) and eval_alpha is not None and len(eval_alpha) == 3:
+                                b_weights = tuple(float(v) for v in eval_alpha)
                             else:
                                 dynamic = compute_head_weights(
                                     weighting_mode, logits_root, logits_parent, logits_local,
-                                    state.head_losses, getattr(state, "ensemble_alpha", None),
+                                    state.head_losses, eval_alpha,
                                     loss_beta, tau, static_weights)
                                 b_weights = self._apply_top2_routing(dynamic, client_id)
                         w_local, w_parent, w_root = b_weights
