@@ -204,3 +204,19 @@ FEDHEP_V4_RESULTS_AND_CHANGELOG.md
 paper_v4_suite/tables/FEDHEP_V4_RESULTS_AND_CHANGELOG.html
 paper_v4_suite/tables/FEDHEP_V4_RESULTS_AND_CHANGELOG.md
 SERVER_ADMIN_JOB_SPEC.md
+
+# Office lock files & binary experiment archives/legacy un-tracked blobs
+~$*
+results/archives/
+results/bundles/
+results/legacy_outputs/5090_run/
+results/legacy_outputs/baselines/
+results/legacy_outputs/plots/
+results/legacy_outputs/hardware_profiling/
+results/legacy_outputs/comparison_study_*/
+results/legacy_outputs/resnet9_suite/
+results/legacy_outputs/scale50/
+results/legacy_outputs/scale_50clients_results.json
+results/legacy_outputs/mobilenet_benchmark_results.json
+results/legacy_outputs/root_legacy/results_byzantine.json
+outputs/kaggle_stage/
