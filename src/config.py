@@ -171,6 +171,18 @@ class ClientConfig(BaseModel):
     hep_inline_cache_collab: bool = False
     hep_map_simplex_prior: bool = False
     hep_root_head_clustering: bool = False
+    # FedHEP v5 opt-in performance levers (all default to v4-compatible behavior)
+    hep_root_loss_mode: Literal["ce", "balanced_softmax", "fedrs"] = "ce"
+    hep_root_rs_alpha: float = 0.5
+    hep_detach_local_backbone: bool = False
+    hep_detach_parent_backbone: bool = False
+    hep_root_full_weight: bool = False
+    hep_unscaled_cached_spec: bool = False
+    hep_local_head_wd: float = 1e-4
+    hep_feature_adapter: bool = False
+    hep_feature_adapter_wd: float = 1e-2
+    hep_post_agg_calibrate: bool = False
+    hep_post_agg_head_epochs: int = 3
     # Mask unobserved classes at inference time during personalized client evaluation
     active_class_inference_mask: bool = True
     # Mask unobserved classes on Local & Parent heads during training

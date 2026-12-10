@@ -286,6 +286,234 @@ METHODS = [
         "description": "Ablation (v4): Disable Leave-One-Out parent-tier separability gate",
     },
     {
+        "id": "topo_v4_bal_root",
+        "label": "FedHEP v4 (Balanced Root)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "balanced_softmax",
+        },
+        "description": "v5 Lever 1: Train fc2_root with Balanced Softmax log-prior adjustment",
+    },
+    {
+        "id": "topo_v4_rs_root",
+        "label": "FedHEP v4 (FedRS Root)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "fedrs",
+            "hep_root_rs_alpha": 0.5,
+        },
+        "description": "v5 Lever 1: Train fc2_root with FedRS restricted softmax scaling (alpha=0.5)",
+    },
+    {
+        "id": "topo_v4_detach_local",
+        "label": "FedHEP v4 (Detach Local + Cached Spec)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_detach_local_backbone": True,
+            "cached_head_epochs": 2,
+            "hep_unscaled_cached_spec": True,
+        },
+        "description": "v5 Lever 2: Detach fc2_local from backbone gradients + 3 unscaled cached Stage-2 epochs",
+    },
+    {
+        "id": "topo_v4_feat_adapter",
+        "label": "FedHEP v4 (Diagonal Feature Adapter)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_feature_adapter": True,
+            "cached_head_epochs": 2,
+            "hep_unscaled_cached_spec": True,
+        },
+        "description": "v5 Lever 4: Client-private diagonal FiLM feature adapter for fc2_local",
+    },
+    {
+        "id": "topo_v4_post_cal",
+        "label": "FedHEP v4 (Post-Agg Calibrated)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_post_agg_calibrate": True,
+            "hep_post_agg_head_epochs": 3,
+        },
+        "description": "v5 Lever 3: Single-pass cached feature calibration of fc2_local on aggregated server_weights",
+    },
+    {
+        "id": "topo_v5",
+        "label": "FedHEP v5 (Online)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "balanced_softmax",
+            "hep_detach_local_backbone": True,
+            "cached_head_epochs": 2,
+            "hep_unscaled_cached_spec": True,
+            "hep_local_head_wd": 5e-4,
+            "hep_feature_adapter": True,
+        },
+        "description": "FedHEP v5 online candidate: Balanced Root + detached Local + unscaled cached Stage-2 + feature adapter",
+    },
+    {
+        "id": "topo_v5_rs",
+        "label": "FedHEP v5-RS (Online)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "fedrs",
+            "hep_root_rs_alpha": 0.5,
+            "hep_detach_local_backbone": True,
+            "cached_head_epochs": 2,
+            "hep_unscaled_cached_spec": True,
+            "hep_local_head_wd": 5e-4,
+            "hep_feature_adapter": True,
+        },
+        "description": "FedHEP v5-RS online candidate: FedRS Root + detached Local + unscaled cached Stage-2 + feature adapter",
+    },
+    {
+        "id": "topo_v5_cal",
+        "label": "FedHEP v5 (Calibrated)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "balanced_softmax",
+            "hep_detach_local_backbone": True,
+            "cached_head_epochs": 2,
+            "hep_unscaled_cached_spec": True,
+            "hep_local_head_wd": 5e-4,
+            "hep_feature_adapter": True,
+            "hep_post_agg_calibrate": True,
+            "hep_post_agg_head_epochs": 3,
+        },
+        "description": "FedHEP v5 deployment-calibrated candidate (matched to FedBABU/FedAvg-FT)",
+    },
+    {
+        "id": "topo_v51_bal_dl",
+        "label": "FedHEP v5.1 (Bal + DetachL)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "balanced_softmax",
+            "hep_detach_local_backbone": True,
+        },
+        "description": "Pruned v5.1 online: Balanced Softmax Root + detached Local head (no adapter / extra Stage-2)",
+    },
+    {
+        "id": "topo_v51_rs_dl",
+        "label": "FedHEP v5.1 (FedRS + DetachL)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "fedrs",
+            "hep_root_rs_alpha": 0.5,
+            "hep_detach_local_backbone": True,
+        },
+        "description": "Pruned v5.1 online: FedRS Root + detached Local head (no adapter / extra Stage-2)",
+    },
+    {
+        "id": "topo_v51_bal_decoupled",
+        "label": "FedHEP v5.1 (Bal Decoupled)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "balanced_softmax",
+            "hep_detach_local_backbone": True,
+            "hep_detach_parent_backbone": True,
+            "hep_root_full_weight": True,
+        },
+        "description": "Pruned v5.1 online: full-weight Balanced Root + backbone-detached Parent & Local heads",
+    },
+    {
+        "id": "topo_v51_rs_decoupled",
+        "label": "FedHEP v5.1 (FedRS Decoupled)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "fedrs",
+            "hep_root_rs_alpha": 0.5,
+            "hep_detach_local_backbone": True,
+            "hep_detach_parent_backbone": True,
+            "hep_root_full_weight": True,
+        },
+        "description": "Pruned v5.1 online: full-weight FedRS Root + backbone-detached Parent & Local heads",
+    },
+    {
+        "id": "topo_v51_bal_dl_cal",
+        "label": "FedHEP v5.1 (Bal + DetachL + Cal)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "balanced_softmax",
+            "hep_detach_local_backbone": True,
+            "hep_post_agg_calibrate": True,
+            "hep_post_agg_head_epochs": 3,
+        },
+        "description": "Pruned v5.1 calibrated: Balanced Softmax Root + detached Local + post-agg calibration",
+    },
+    {
+        "id": "topo_v51_rs_dl_cal",
+        "label": "FedHEP v5.1 (FedRS + DetachL + Cal)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "fedrs",
+            "hep_root_rs_alpha": 0.5,
+            "hep_detach_local_backbone": True,
+            "hep_post_agg_calibrate": True,
+            "hep_post_agg_head_epochs": 3,
+        },
+        "description": "Pruned v5.1 calibrated: FedRS Root + detached Local + post-agg calibration",
+    },
+    {
+        "id": "topo_v51_bal_cal",
+        "label": "FedHEP v5.1 (Bal Decoupled + Cal)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "balanced_softmax",
+            "hep_detach_local_backbone": True,
+            "hep_detach_parent_backbone": True,
+            "hep_root_full_weight": True,
+            "hep_post_agg_calibrate": True,
+            "hep_post_agg_head_epochs": 3,
+        },
+        "description": "Pruned v5.1 calibrated: full-weight Balanced Root + detached Parent & Local + post-agg calibration",
+    },
+    {
+        "id": "topo_v51_rs_cal",
+        "label": "FedHEP v5.1 (FedRS Decoupled + Cal)",
+        "topo": "hierarchical_ensemble",
+        "pers": "none",
+        "params": {
+            **_TOPO_V4_BASE_PARAMS,
+            "hep_root_loss_mode": "fedrs",
+            "hep_root_rs_alpha": 0.5,
+            "hep_detach_local_backbone": True,
+            "hep_detach_parent_backbone": True,
+            "hep_root_full_weight": True,
+            "hep_post_agg_calibrate": True,
+            "hep_post_agg_head_epochs": 3,
+        },
+        "description": "Pruned v5.1 calibrated: full-weight FedRS Root + detached Parent & Local + post-agg calibration",
+    },
+    {
         "id": "topo_legacy",
         "label": "FedHEP (Legacy v1)",
         "topo": "hierarchical_ensemble",
@@ -509,6 +737,29 @@ def get_attack_meta(attack_id: str) -> Dict[str, Any]:
 
 
 
+_FORWARDED_CLIENT_PARAMS = (
+    "fedprox_mu", "ditto_lambda", "krum_num_selected", "krum_num_byzantine",
+    "fedrep_head_epochs", "fedrs_alpha", "ft_epochs", "babu_finetune_epochs",
+    "babu_finetune_steps", "num_clusters",
+    "active_class_loss_mask", "active_class_inference_mask",
+    "enable_parent_head", "total_local_steps", "high_cardinality_two_stage",
+    "ensemble_distillation", "distillation_lambda", "head_training_schedule",
+    "s_afr_enabled", "dynamic_temperature", "binomial_anchor_min",
+    "hep_slim_state", "hep_exclude_local_upload", "cached_head_epochs",
+    "hep_cached_spec", "head_logit_adjust_tau", "hep_fit_ensemble_alpha",
+    "parent_gate_min_gap", "hep_cache_bn_eval", "aclm_freq_gamma",
+    "hep_norm_blend_logits", "hep_server_anchored_alpha", "hep_exact_simplex_alpha",
+    "hep_hungarian_recluster", "hep_loo_parent_gate", "hep_inline_cache_collab",
+    "hep_map_simplex_prior", "hep_root_head_clustering", "s_afr_fade_tau",
+    "cluster_momentum_beta",
+    "hep_root_loss_mode", "hep_root_rs_alpha", "hep_detach_local_backbone",
+    "hep_detach_parent_backbone", "hep_root_full_weight",
+    "hep_unscaled_cached_spec", "hep_local_head_wd",
+    "hep_feature_adapter", "hep_feature_adapter_wd",
+    "hep_post_agg_calibrate", "hep_post_agg_head_epochs",
+)
+
+
 def create_personalization_config(
     method_id: str,
     regime_id: str,
@@ -543,22 +794,7 @@ def create_personalization_config(
 
     if "params" in method:
         for k, v in method["params"].items():
-            if k in (
-                "fedprox_mu", "ditto_lambda", "krum_num_selected", "krum_num_byzantine",
-                "fedrep_head_epochs", "fedrs_alpha", "ft_epochs", "babu_finetune_epochs",
-                "babu_finetune_steps", "num_clusters",
-                "active_class_loss_mask", "active_class_inference_mask",
-                "enable_parent_head", "total_local_steps", "high_cardinality_two_stage",
-                "ensemble_distillation", "distillation_lambda", "head_training_schedule",
-                "s_afr_enabled", "dynamic_temperature", "binomial_anchor_min",
-                "hep_slim_state", "hep_exclude_local_upload", "cached_head_epochs",
-                "hep_cached_spec", "head_logit_adjust_tau", "hep_fit_ensemble_alpha",
-                "parent_gate_min_gap", "hep_cache_bn_eval", "aclm_freq_gamma",
-                "hep_norm_blend_logits", "hep_server_anchored_alpha", "hep_exact_simplex_alpha",
-                "hep_hungarian_recluster", "hep_loo_parent_gate", "hep_inline_cache_collab",
-                "hep_map_simplex_prior", "hep_root_head_clustering", "s_afr_fade_tau",
-                "cluster_momentum_beta",
-            ):
+            if k in _FORWARDED_CLIENT_PARAMS:
                 client_kwargs[k] = v
 
     # Build topology config
@@ -635,20 +871,7 @@ def create_byzantine_config(
 
     if "params" in method:
         for k, v in method["params"].items():
-            if k in (
-                "fedprox_mu", "ditto_lambda", "krum_num_selected", "krum_num_byzantine",
-                "fedrep_head_epochs", "active_class_loss_mask", "active_class_inference_mask",
-                "enable_parent_head", "total_local_steps", "high_cardinality_two_stage",
-                "ensemble_distillation", "distillation_lambda", "head_training_schedule",
-                "s_afr_enabled", "dynamic_temperature", "binomial_anchor_min",
-                "hep_slim_state", "hep_exclude_local_upload", "cached_head_epochs",
-                "hep_cached_spec", "head_logit_adjust_tau", "hep_fit_ensemble_alpha",
-                "parent_gate_min_gap", "hep_cache_bn_eval", "aclm_freq_gamma",
-                "hep_norm_blend_logits", "hep_server_anchored_alpha", "hep_exact_simplex_alpha",
-                "hep_hungarian_recluster", "hep_loo_parent_gate", "hep_inline_cache_collab",
-                "hep_map_simplex_prior", "hep_root_head_clustering", "s_afr_fade_tau",
-                "cluster_momentum_beta",
-            ):
+            if k in _FORWARDED_CLIENT_PARAMS:
                 client_kwargs[k] = v
 
     topo_type = method["topo"]

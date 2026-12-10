@@ -1,0 +1,463 @@
+{
+  "config": {
+    "track": 1,
+    "tag": "t1b_cifar100_iid_s42",
+    "dataset": "cifar100",
+    "model_name": "resnet9",
+    "regime": "iid",
+    "attack": "none",
+    "byzantine_rate": 0.0,
+    "seed": 42,
+    "num_clients": 15,
+    "rounds": 25,
+    "local_steps": 3,
+    "batch_size": 32,
+    "local_lr": 0.05
+  },
+  "methods": {
+    "fedavg": {
+      "paper": {
+        "mean": 38.13,
+        "bottom10": 32.25
+      },
+      "open": {
+        "mean": 38.13,
+        "bottom10": 32.25
+      },
+      "closed": {
+        "mean": 38.13,
+        "bottom10": 32.25
+      },
+      "global_acc": 38.13,
+      "seconds": 267.35,
+      "rounds": 25,
+      "history": [
+        {
+          "round": 5,
+          "paper": 13.2,
+          "open": 13.2,
+          "closed": 13.2
+        },
+        {
+          "round": 10,
+          "paper": 23.67,
+          "open": 23.67,
+          "closed": 23.67
+        },
+        {
+          "round": 15,
+          "paper": 31.37,
+          "open": 31.37,
+          "closed": 31.37
+        },
+        {
+          "round": 20,
+          "paper": 36.87,
+          "open": 36.87,
+          "closed": 36.87
+        },
+        {
+          "round": 25,
+          "paper": 38.13,
+          "open": 38.13,
+          "closed": 38.13
+        }
+      ]
+    },
+    "fedrep": {
+      "paper": {
+        "mean": 14.4,
+        "bottom10": 10.25
+      },
+      "open": {
+        "mean": 14.4,
+        "bottom10": 10.25
+      },
+      "closed": {
+        "mean": 14.4,
+        "bottom10": 10.25
+      },
+      "global_acc": 1.03,
+      "seconds": 205.98,
+      "rounds": 25,
+      "history": [
+        {
+          "round": 5,
+          "paper": 6.13,
+          "open": 6.13,
+          "closed": 6.13
+        },
+        {
+          "round": 10,
+          "paper": 9.07,
+          "open": 9.07,
+          "closed": 9.07
+        },
+        {
+          "round": 15,
+          "paper": 11.37,
+          "open": 11.37,
+          "closed": 11.37
+        },
+        {
+          "round": 20,
+          "paper": 13.83,
+          "open": 13.83,
+          "closed": 13.83
+        },
+        {
+          "round": 25,
+          "paper": 14.4,
+          "open": 14.4,
+          "closed": 14.4
+        }
+      ]
+    },
+    "ditto": {
+      "paper": {
+        "mean": 30.67,
+        "bottom10": 25.25
+      },
+      "open": {
+        "mean": 30.67,
+        "bottom10": 25.25
+      },
+      "closed": {
+        "mean": 30.67,
+        "bottom10": 25.25
+      },
+      "global_acc": 39.9,
+      "seconds": 518.38,
+      "rounds": 25,
+      "history": [
+        {
+          "round": 5,
+          "paper": 7.53,
+          "open": 7.53,
+          "closed": 7.53
+        },
+        {
+          "round": 10,
+          "paper": 14.07,
+          "open": 14.07,
+          "closed": 14.07
+        },
+        {
+          "round": 15,
+          "paper": 20.67,
+          "open": 20.67,
+          "closed": 20.67
+        },
+        {
+          "round": 20,
+          "paper": 28.9,
+          "open": 28.9,
+          "closed": 28.9
+        },
+        {
+          "round": 25,
+          "paper": 30.67,
+          "open": 30.67,
+          "closed": 30.67
+        }
+      ]
+    },
+    "topo_v4": {
+      "paper": {
+        "mean": 39.63,
+        "bottom10": 34.75
+      },
+      "open": {
+        "mean": 39.63,
+        "bottom10": 34.75
+      },
+      "closed": {
+        "mean": 39.63,
+        "bottom10": 34.75
+      },
+      "global_acc": 39.63,
+      "seconds": 351.13,
+      "rounds": 25,
+      "history": [
+        {
+          "round": 5,
+          "paper": 13.97,
+          "open": 13.97,
+          "closed": 13.97
+        },
+        {
+          "round": 10,
+          "paper": 25.37,
+          "open": 25.37,
+          "closed": 25.37
+        },
+        {
+          "round": 15,
+          "paper": 33.6,
+          "open": 33.6,
+          "closed": 33.6
+        },
+        {
+          "round": 20,
+          "paper": 38.47,
+          "open": 38.47,
+          "closed": 38.47
+        },
+        {
+          "round": 25,
+          "paper": 39.63,
+          "open": 39.63,
+          "closed": 39.63
+        }
+      ]
+    },
+    "fedavg_ft": {
+      "paper": {
+        "mean": 35.63,
+        "bottom10": 30.5
+      },
+      "open": {
+        "mean": 35.63,
+        "bottom10": 30.5
+      },
+      "closed": {
+        "mean": 35.63,
+        "bottom10": 30.5
+      },
+      "global_acc": 38.2,
+      "seconds": 260.35,
+      "rounds": 25,
+      "history": [
+        {
+          "round": 5,
+          "paper": 8.83,
+          "open": 8.83,
+          "closed": 8.83
+        },
+        {
+          "round": 10,
+          "paper": 14.2,
+          "open": 14.2,
+          "closed": 14.2
+        },
+        {
+          "round": 15,
+          "paper": 20.9,
+          "open": 20.9,
+          "closed": 20.9
+        },
+        {
+          "round": 20,
+          "paper": 30.33,
+          "open": 30.33,
+          "closed": 30.33
+        },
+        {
+          "round": 25,
+          "paper": 35.63,
+          "open": 35.63,
+          "closed": 35.63
+        }
+      ]
+    },
+    "fedrs": {
+      "paper": {
+        "mean": 40.27,
+        "bottom10": 34.75
+      },
+      "open": {
+        "mean": 40.27,
+        "bottom10": 34.75
+      },
+      "closed": {
+        "mean": 40.27,
+        "bottom10": 34.75
+      },
+      "global_acc": 40.27,
+      "seconds": 214.21,
+      "rounds": 25,
+      "history": [
+        {
+          "round": 5,
+          "paper": 13.77,
+          "open": 13.77,
+          "closed": 13.77
+        },
+        {
+          "round": 10,
+          "paper": 24.93,
+          "open": 24.93,
+          "closed": 24.93
+        },
+        {
+          "round": 15,
+          "paper": 33.17,
+          "open": 33.17,
+          "closed": 33.17
+        },
+        {
+          "round": 20,
+          "paper": 38.47,
+          "open": 38.47,
+          "closed": 38.47
+        },
+        {
+          "round": 25,
+          "paper": 40.27,
+          "open": 40.27,
+          "closed": 40.27
+        }
+      ]
+    },
+    "fedbabu": {
+      "paper": {
+        "mean": 40.7,
+        "bottom10": 35.5
+      },
+      "open": {
+        "mean": 40.7,
+        "bottom10": 35.5
+      },
+      "closed": {
+        "mean": 40.7,
+        "bottom10": 35.5
+      },
+      "global_acc": 1.03,
+      "seconds": 229.97,
+      "rounds": 25,
+      "history": [
+        {
+          "round": 5,
+          "paper": 12.8,
+          "open": 12.8,
+          "closed": 12.8
+        },
+        {
+          "round": 10,
+          "paper": 22.8,
+          "open": 22.8,
+          "closed": 22.8
+        },
+        {
+          "round": 15,
+          "paper": 31.6,
+          "open": 31.6,
+          "closed": 31.6
+        },
+        {
+          "round": 20,
+          "paper": 37.8,
+          "open": 37.8,
+          "closed": 37.8
+        },
+        {
+          "round": 25,
+          "paper": 40.7,
+          "open": 40.7,
+          "closed": 40.7
+        }
+      ]
+    },
+    "fedrod": {
+      "paper": {
+        "mean": 33.0,
+        "bottom10": 27.0
+      },
+      "open": {
+        "mean": 33.0,
+        "bottom10": 27.0
+      },
+      "closed": {
+        "mean": 33.0,
+        "bottom10": 27.0
+      },
+      "global_acc": 40.17,
+      "seconds": 216.98,
+      "rounds": 25,
+      "history": [
+        {
+          "round": 5,
+          "paper": 10.07,
+          "open": 10.07,
+          "closed": 10.07
+        },
+        {
+          "round": 10,
+          "paper": 18.87,
+          "open": 18.87,
+          "closed": 18.87
+        },
+        {
+          "round": 15,
+          "paper": 26.5,
+          "open": 26.5,
+          "closed": 26.5
+        },
+        {
+          "round": 20,
+          "paper": 31.7,
+          "open": 31.7,
+          "closed": 31.7
+        },
+        {
+          "round": 25,
+          "paper": 33.0,
+          "open": 33.0,
+          "closed": 33.0
+        }
+      ]
+    },
+    "ifca": {
+      "paper": {
+        "mean": 28.2,
+        "bottom10": 22.0
+      },
+      "open": {
+        "mean": 28.2,
+        "bottom10": 22.0
+      },
+      "closed": {
+        "mean": 28.2,
+        "bottom10": 22.0
+      },
+      "global_acc": 25.2,
+      "seconds": 422.02,
+      "rounds": 25,
+      "history": [
+        {
+          "round": 5,
+          "paper": 11.7,
+          "open": 11.7,
+          "closed": 11.7
+        },
+        {
+          "round": 10,
+          "paper": 20.37,
+          "open": 20.37,
+          "closed": 20.37
+        },
+        {
+          "round": 15,
+          "paper": 26.33,
+          "open": 26.33,
+          "closed": 26.33
+        },
+        {
+          "round": 20,
+          "paper": 28.23,
+          "open": 28.23,
+          "closed": 28.23
+        },
+        {
+          "round": 25,
+          "paper": 28.2,
+          "open": 28.2,
+          "closed": 28.2
+        }
+      ],
+      "diagnostics": {
+        "cluster_churn_mean": 0.011111111111111112
+      }
+    }
+  }
+}
