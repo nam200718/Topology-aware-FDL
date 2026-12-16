@@ -102,6 +102,17 @@ os.environ["PYTHONPATH"] = os.pathsep.join([str(ROOT), str(WORK), os.environ.get
 os.environ["FEDHEP_DATA"] = str(ROOT / "data")
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 print("Repository", ROOT, "| Working dir", WORK)
+
+# CIFAR-100 is read from a Kaggle dataset attached as input: v5's get_cifar100 symlinks the first
+# folder under /kaggle/input that holds the python-pickle files (train, test, meta) and never
+# downloads then. Checked here so a missing input fails now instead of silently downloading.
+if KAGGLE and STAGE == "run":
+    found = [p.parent for p in Path("/kaggle/input").rglob("train")
+             if (p.parent / "test").is_file() and (p.parent / "meta").is_file()]
+    if not found:
+        raise RuntimeError("CIFAR-100 (python version: folder with train, test, meta) not found under "
+                           "/kaggle/input. Add the dataset as input to this notebook.")
+    print("CIFAR-100 found at", found[0])
 """
 
 LAUNCH = """\
