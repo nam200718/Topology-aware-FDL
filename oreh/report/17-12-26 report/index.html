@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FedHEP progress · Duo-status defense & AttNN · 17 Dec 2026</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="toc" id="toc">
+  <span class="brand">FedHEP · 17/12/26</span>
+  <a href="#title">Summary</a>
+  <a href="#context">Context</a>
+  <a href="#detector">Detector</a>
+  <a href="#counter">Counter</a>
+  <a href="#setup">Setup</a>
+  <a href="#results">Results</a>
+  <a href="#attnn">AttNN</a>
+  <a href="#attnn-results">AttNN results</a>
+  <a href="#next">Fixes & next</a>
+  <span class="hint">← → or PgUp/PgDn to move between sections</span>
+</nav>
+<div id="tip"></div>
+
+<!-- ================================================================= 1 -->
+<section id="title">
+  <div class="kicker">Progress update · 17 December 2026</div>
+  <h1>Duo-status (Accept/Ignore) defense for FedHEP, and AttNN, a learned attacker detector</h1>
+  <p class="lede">A per-client saturating counter decides each round whether a client's update is
+    aggregated (Accept) or not (Ignore). Nobody is excluded for good. Tested on CIFAR-100 against
+    8 attacks, on FedHEP v4 and v5 and five baselines. In parallel, AttNN replaces the
+    hand-made detector score with a small set-Transformer trained on simulated attacks; first
+    pilot on MNIST.</p>
+  <div class="tiles">
+    <div class="tile">
+      <div class="label">FedHEP v5: mean accuracy change under attack (rate 0.3)</div>
+      <div class="value"><span id="k-v5-u">–</span><span class="arrow">→</span><span id="k-v5-c" style="color:var(--accent)">–</span></div>
+      <div class="sub">percentage points vs. its own clean run, averaged over 8 attacks; without → with the counter</div>
+    </div>
+    <div class="tile">
+      <div class="label">Worst case over all 16 attack settings, FedHEP v5</div>
+      <div class="value"><span id="k-v5-worst-u">–</span><span class="arrow">→</span><span id="k-v5-worst-c" style="color:var(--accent)">–</span></div>
+      <div class="sub">lowest open-set accuracy (%); clean accuracy is <span id="k-v5-clean">–</span>%</div>
+    </div>
+    <div class="tile">
+      <div class="label">AttNN on MNIST (held-out seeds, q ≤ 0.4)</div>
+      <div class="value"><span id="k-att-auroc">–</span></div>
+      <div class="sub">AUROC per client-round; TPR at 5% FPR <span id="k-att-tpr">–</span>. Breaks down at q = 0.5 (AUROC <span id="k-att-q5">–</span>)</div>
+    </div>
+  </div>
+  <p class="note" style="margin-top:18px">One seed (42) for every CIFAR-100 run. Numbers in this page are read from the run outputs by <code>build_data.py</code>; nothing is typed by hand.</p>
+</section>
+
+<!-- ================================================================= 2 -->
+<section id="context">
+  <div class="kicker">1 · Context</div>
+  <h2>What the AAMAS reviews asked for, and what this work answers</h2>
+  <p class="lede">FedHEP trains one shared backbone with three heads: Root (global), Parent (per cluster) and Local (private).
+    Its defense in the paper, SCCF + test-time trimming, isolates suspicious clients permanently. The reviews raised the points below.</p>
+  <table class="t">
+    <thead><tr><th style="width:36%">Review point</th><th>What this update does</th><th style="width:110px">Status</th></tr></thead>
+    <tbody>
+      <tr><td>Defense never tested against adaptive attacks (ALIE, Min-Max).</td>
+          <td>All four published colluding attacks (ALIE, IPM, Min-Max, Min-Sum) plus the four FedHEP-native ones (label flip, sign flip, gradient ascent, Gaussian noise), at 20% and ~27% attackers.</td>
+          <td><span class="pill done">done</span></td></tr>
+      <tr><td>Baselines were never run under attack; Multi-Krum compared attack-free only.</td>
+          <td>FedBABU, FedRoD, IFCA, Ditto and Multi-Krum run under the same 16 attack settings, same seed, same data split. Multi-Krum is given the true attacker count.</td>
+          <td><span class="pill done">done</span></td></tr>
+      <tr><td>Permanent isolation: a falsely flagged honest client never returns.</td>
+          <td>Saturating counter: Ignore is temporary; an ignored client keeps training and being scored and comes back after clean rounds.</td>
+          <td><span class="pill done">done</span></td></tr>
+      <tr><td>Unscored coordinates still enter the aggregate (an attacker can align on scored rows and poison elsewhere).</td>
+          <td>Detector scores backbone + Root head; the Parent head is still unscored. Design for Parent-head checks is written (section 8).</td>
+          <td><span class="pill part">partly</span></td></tr>
+      <tr><td>Client-reported active-class mask is unverified.</td>
+          <td>Not addressed in this update.</td>
+          <td><span class="pill open">open</span></td></tr>
+    </tbody>
+  </table>
+  <div class="pipeline" style="margin-top:22px">
+    <div class="step"><span class="n">1</span><b>Local training</b>every client trains from the current models</div>
+    <div class="step"><span class="n">2</span><b>Attack</b>attackers replace their update (crafted from honest updates for ALIE/IPM/Min-Max/Min-Sum)</div>
+    <div class="step ours"><span class="n">3 · new</span><b>Score</b>detector gives each client a suspicion score p<sub>i</sub></div>
+    <div class="step ours"><span class="n">4 · new</span><b>Counter</b>update the client's 2-bit counter → Accept / Ignore</div>
+    <div class="step"><span class="n">5</span><b>Aggregate</b>FedHEP's normal aggregation over Accepted clients only</div>
+  </div>
+  <p class="why">Steps 3–4 plug into FedHEP v5's existing <code>DefenseHook</code> interface, so the v4/v5 engines are unchanged and every number below compares the same engine with the counter on vs. off.</p>
+</section>
+
+<!-- ================================================================= 3 -->
+<section id="detector">
+  <div class="kicker">2 · Suspicion score</div>
+  <h2>Formula detector: three features → one score p<sub>i</sub></h2>
+  <p class="lede">Each round, every client's update Δ<sub>i</sub> (backbone + Root head) is compared with the other clients of the same round. No labels, no knowledge of who attacks.</p>
+  <div class="grid2">
+    <div>
+      <div class="card">
+        <h4>Features</h4>
+        <div class="formula">e_dir  = 1 − cos(Δᵢ, coordinate-wise median of the round)
+e_norm = | log(‖Δᵢ‖ / median ‖Δⱼ‖) − EMAᵢ |
+e_dup  = max over j≠i of cos(Δᵢ, Δⱼ)</div>
+        <p class="why"><b>Why these three.</b> e_dir catches updates that point away from the consensus (sign flip, IPM).
+          e_norm catches updates that are too large or too small; it is measured against the client's <i>own</i> running average
+          (EMA, momentum 0.9), because under non-IID data some honest clients always have larger norms.
+          e_dup catches colluders: published colluding attacks send the same vector from every attacker.</p>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h4>Combining them</h4>
+        <div class="formula">zᵢₖ = max(0, (Fᵢₖ − median) / max(1.4826·MAD, 0.02))     robust, one-sided
+D²ᵢ = Σₖ zᵢₖ²
+pᵢ  = sigmoid((D²ᵢ − 9.837) / 2)        9.837 = χ²₃ 98% quantile</div>
+        <p class="why"><b>Why.</b> Median/MAD are not dragged by the attackers themselves (up to half of the cohort);
+          one-sided because only "more anomalous" is suspicious; χ² quantile puts p = 0.5 where an honest client would land about 2% of the time.
+          p is a score, <b>not a calibrated probability</b>; that is the job of AttNN (section 6).</p>
+      </div>
+    </div>
+    <div class="widget" id="w-detector">
+      <h4 style="margin:0 0 4px">Detector playground</h4>
+      <div class="note" style="margin-top:0">The other 14 clients are a real honest round (FedHEP v5, clean run, round 12). Move the 15th client and watch its score.</div>
+      <div class="controls" id="det-presets"></div>
+      <div id="det-sliders"></div>
+      <svg id="det-svg" width="100%" height="190" viewBox="0 0 560 190" role="img" aria-label="Feature values of 14 honest clients and the test client"></svg>
+      <div class="readout" id="det-readout"></div>
+      <div class="note">e_norm here is the raw value; in the real scorer it is first offset by the client's own EMA.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================= 4 -->
+<section id="counter">
+  <div class="kicker">3 · Duo-status rule</div>
+  <h2>A 2-bit saturating counter turns scores into Accept / Ignore</h2>
+  <p class="lede">Borrowed from CPU branch predictors: one noisy round should not flip the decision, a run of bad rounds should, and any client can earn its way back.</p>
+  <div class="grid2">
+    <div class="card">
+      <div class="formula">counter cᵢ ∈ {0, 1, 2, 3}, starts at 3 (everyone trusted)
+pᵢ ≤ 0.5  →  cᵢ ← min(3, cᵢ + 1)      clean round: +1
+pᵢ > 0.5  →  cᵢ ← max(0, cᵢ − 2)      flagged round: −2
+Accept iff cᵢ ≥ 2, otherwise Ignore</div>
+      <p class="why"><b>Why asymmetric (−2 / +1).</b> The counter is updated before aggregation in the same round, so a trusted client (c = 3)
+        that is flagged drops to 1 and is ignored <i>immediately</i>: no poisoned round slips through while the counter "warms up".
+        Coming back takes one clean round from 1 → 2. With a symmetric −1, the first bad round still lands on 2 and is accepted.</p>
+      <p class="why"><b>Why not permanent.</b> An ignored client still receives the model, trains and is scored every round.
+        A falsely flagged honest client returns after one clean round; an attacker stays out only as long as it keeps attacking.</p>
+      <p class="why"><b>What "Ignore" means.</b> The update is left out of aggregation for that round only. It is not deleted, and nothing is down-weighted.</p>
+    </div>
+    <div class="widget" id="w-counter">
+      <h4 style="margin:0 0 4px">Counter simulator</h4>
+      <div class="controls" id="ctr-controls"></div>
+      <div class="legend" id="ctr-legend"></div>
+      <svg id="ctr-svg" width="100%" height="300" viewBox="0 0 600 300" role="img" aria-label="Suspicion score, counter value and decision per round"></svg>
+      <div class="readout" id="ctr-readout"></div>
+      <div class="note" id="ctr-note"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================= 5 -->
+<section id="setup">
+  <div class="kicker">4 · Setup</div>
+  <h2>One experiment: counter on vs. off, against five baselines</h2>
+  <p class="lede">Same configuration as the FedHEP v5 master benchmark, so the clean runs can be checked against the team's numbers.</p>
+  <div class="grid2">
+    <table class="t">
+      <tbody>
+        <tr><th>Data</th><td>CIFAR-100, Dirichlet α = 0.5 ("moderate"), 15 clients, 10 000 train / 3 000 test images</td></tr>
+        <tr><th>Training</th><td>ResNet-9, 25 rounds, 3 local steps, batch 32, lr 0.05, strict fp32, seed 42, evaluated every round</td></tr>
+        <tr><th>Attack rates</th><td>0 (clean), 0.2 → 3 attackers, 0.3 → 4 attackers (26.7%)</td></tr>
+        <tr><th>Attacks</th><td><b>Colluding, crafted from honest updates:</b> ALIE, IPM, Min-Max, Min-Sum<br>
+          <b>FedHEP-native:</b> label flip, sign flip, gradient ascent, Gaussian noise</td></tr>
+        <tr><th>Runs</th><td>9 methods × (1 clean + 8 attacks × 2 rates) = 153 runs, Kaggle T4 ×2</td></tr>
+      </tbody>
+    </table>
+    <table class="t">
+      <thead><tr><th>Method</th><th>Why it is here</th><th class="num">Clean acc.</th></tr></thead>
+      <tbody id="setup-methods"></tbody>
+    </table>
+  </div>
+  <p class="note">Clean accuracies of the baselines match the team's master benchmark within 0.7 points (FedBABU 47.60, FedRoD 44.67, Ditto 42.10, IFCA 31.27), so the setup reproduces.
+    Accuracies are FedHEP's open-set metric, sample-weighted over all clients' test data.</p>
+</section>
+
+<!-- ================================================================= 6 -->
+<section id="results">
+  <div class="kicker">5 · Results</div>
+  <h2>With the counter, FedHEP keeps its clean accuracy under every attack</h2>
+  <p class="lede" id="res-lede"></p>
+  <div class="widget">
+    <div class="controls" id="res-controls"></div>
+    <div class="grid2">
+      <div>
+        <div class="legend"><span><i style="background:var(--accent)"></i>FedHEP + counter</span><span><i style="background:var(--undef)"></i>FedHEP, no defense</span><span><i style="background:var(--base)"></i>baselines</span><span><i style="background:none;border:2px solid #191919;width:3px;height:12px;border-radius:0"></i>clean accuracy</span></div>
+        <svg id="res-bars" width="100%" height="330" viewBox="0 0 560 330" role="img" aria-label="Final accuracy per method"></svg>
+      </div>
+      <div>
+        <div class="legend" id="res-curve-legend"></div>
+        <svg id="res-curves" width="100%" height="330" viewBox="0 0 560 330" role="img" aria-label="Accuracy over rounds"></svg>
+      </div>
+    </div>
+    <div class="readout" id="res-readout"></div>
+  </div>
+  <h3>Average over all 8 attacks</h3>
+  <table class="t" id="res-table"></table>
+  <p class="note">Poisoned updates accepted = share of attacking client-rounds that entered aggregation. Honest updates ignored = share of honest client-rounds left out (the cost of the defense).
+    Δ = open-set accuracy minus the same method's clean run.</p>
+</section>
+
+<!-- ================================================================= 7 -->
+<section id="attnn">
+  <div class="kicker">6 · AttNN (idea 2)</div>
+  <h2>Learning the suspicion score instead of hand-writing it</h2>
+  <p class="lede">The formula detector works here mostly because colluders send identical vectors (e_dup = 1). AttNN learns
+    p<sub>i</sub> from many simulated attacks, outputs a log-odds trained as a probability (expected calibration error 0.06 on test), and accumulates evidence over rounds,
+    in the spirit of BAE (Bayesian Adversary Estimation, "It Is Among Us").</p>
+  <div class="pipeline">
+    <div class="step"><span class="n">1 · input</span><b>16 features per client</b>cosine to median & to last global update, norm ratios, robust z-scores, sign agreement, max/mean pairwise cosine, per-layer cosine and norm</div>
+    <div class="step ours"><span class="n">2 · model</span><b>Set Transformer</b>2 layers, 4 heads, d = 32, no positional encoding: clients attend to each other, so a client is judged relative to its round</div>
+    <div class="step ours"><span class="n">3 · output</span><b>Per-client log-odds zᵢ,ₜ</b>plus an auxiliary head that predicts the attack type (λ = 0.5)</div>
+    <div class="step ours"><span class="n">4 · over rounds</span><b>Belief</b>evidence adds up on the log-odds scale; alarm when it crosses τₜ</div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h4>Belief update</h4>
+      <div class="formula">lᵢ,ₜ = lᵢ,ₜ₋₁ + zᵢ,ₜ − logit(π_train)
+alarm when lᵢ,ₜ > τₜ,  τₜ set so that 5% of honest clients alarm (validation)</div>
+      <p class="why"><b>Why.</b> Summing log-odds is Bayes' rule for independent rounds; subtracting the training prior π stops the prior from being counted every round.
+        BAE updates a posterior with a likelihood from Q-values; here the likelihood comes from AttNN instead of a planner.</p>
+    </div>
+    <div class="card">
+      <h4>Training data (simulated, MNIST pilot)</h4>
+      <p>FL runs of 10 or 20 clients, 20 rounds, partitions IID / Dirichlet 0.5 / Dirichlet 0.1, attacker share q ∈ {0, 0.1, 0.2, 0.3, 0.4}, each attacker keeps one attack type for the whole run, attackers add random jitter so they are not exact copies.
+        Test runs use new seeds and also n = 15 (unseen) and q = 0.5 (stress).</p>
+      <p class="why"><b>Why MNIST first.</b> Fast to simulate hundreds of FL runs; a feasibility check that a learned score can beat the formula before moving to CIFAR-10 and into FedHEP.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================= 8 -->
+<section id="attnn-results">
+  <div class="kicker">7 · AttNN results (MNIST pilot)</div>
+  <h2>Learned set models separate attackers almost perfectly within the training range</h2>
+  <p class="lede">Both learned models (AttNN and the DeepSet ablation without attention) reach AUROC ≈ 0.9998 on held-out seeds, against 0.90 for the formula detector and 0.98 for logistic regression on the same 16 features. The pilot does not yet show that attention itself helps: DeepSet is as good.</p>
+  <table class="t" id="att-table" style="margin-bottom:12px"></table>
+  <div class="widget">
+    <div class="controls" id="att-controls"></div>
+    <div class="grid2">
+      <div>
+        <div class="note" style="margin:0 0 4px">AUROC by attack × attacker share q (click a cell to see its belief curves)</div>
+        <svg id="att-heat" width="100%" height="330" viewBox="0 0 560 330" role="img" aria-label="AUROC heatmap"></svg>
+      </div>
+      <div>
+        <div class="legend" id="att-belief-legend"></div>
+        <svg id="att-belief" width="100%" height="330" viewBox="0 0 560 330" role="img" aria-label="Mean belief over rounds"></svg>
+      </div>
+    </div>
+    <div class="readout" id="att-readout"></div>
+  </div>
+  <div class="caveats"><b>Read with care.</b> q = 0.5 is outside training and the score collapses for IPM there (attackers become the majority, so "the round's median" is theirs).
+    With a 5% per-round threshold, <span id="k-att-ever">–</span> of honest clients raise an alarm at least once over 20 rounds, so the belief threshold needs a run-level calibration before it can gate aggregation.</div>
+</section>
+
+<!-- ================================================================= 9 -->
+<section id="next">
+  <div class="kicker">8 · What this fixes, and next</div>
+  <h2>Summary and next steps</h2>
+  <div class="grid3">
+    <div class="card"><h4>Fixed for the paper</h4>
+      <p>Adaptive colluding attacks are now tested; FedHEP v4/v5 without a defense lose ~20 points on average and collapse (~1%) under sign flip / gradient ascent / noise.</p>
+      <p>With the counter: within 4 points of clean in every one of the 32 attacked runs (v4 and v5), clean accuracy unchanged (±0.1), no permanent exclusion.</p>
+      <p>Baselines under the same attacks: personalised baselines drop 11–26 points on average; Multi-Krum is robust but starts at <span id="k-mk-clean">–</span>%.</p>
+    </div>
+    <div class="card"><h4>Known limits</h4>
+      <p>One seed. The detector leans on e_dup (identical colluders); an attacker that adds jitter or targets the detector itself is not tested yet. The Parent head is not scored.</p>
+      <p>AttNN: MNIST only so far; false alarms over long runs; breaks at q = 0.5.</p>
+    </div>
+    <div class="card"><h4>Next</h4>
+      <p><b>1.</b> Swap the formula detector for AttNN inside FedHEP (CIFAR-10 pilot first).</p>
+      <p><b>2.</b> Adaptive attack aimed at the detector (jitter, norm-matched, low-and-slow on-off) to test the claim "the counter forces attackers to reveal themselves".</p>
+      <p><b>3.</b> Parent-head check: Root–Parent consistency (angle + norm ratio) and a cluster-level fallback when a cluster looks compromised.</p>
+      <p><b>4.</b> 3 seeds for the final table.</p>
+    </div>
+  </div>
+  <details style="margin-top:18px"><summary>Files behind this page</summary>
+    <p class="why">CIFAR-100 runs: <code>oreh/duo_status_defense/results/run2_kaggle_fedhep/fedhep_plus_run/</code> (exp_summary, exp_curves, exp_telemetry).<br>
+      Code: <code>oreh/duo_status_defense/fedhep_plus/</code> (detector.py, hooks.py, engine.py, baseline_engine.py, attacks.py).<br>
+      AttNN: <code>oreh/attn/attnn/</code>, evaluation in <code>oreh/attn/attnn/attnn_pilot/attnn_pilot/eval_fixed/</code>.<br>
+      Regenerate the data of this page: <code>python "oreh/report/17-12-26 report/build_data.py"</code>.</p>
+  </details>
+</section>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

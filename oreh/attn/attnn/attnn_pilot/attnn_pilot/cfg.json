@@ -1,0 +1,158 @@
+{
+ "profile": "pilot",
+ "gen": {
+  "rounds": 20,
+  "samples_per_client": [
+   1000,
+   1500
+  ],
+  "local_epochs": 1,
+  "batch": 32,
+  "lr": 0.05,
+  "momentum": 0.0,
+  "ga_mode": "train",
+  "ga_ce_cap": 20.0,
+  "grad_clip": 10.0,
+  "noise_mode": "matched",
+  "noise_scale": [
+   0.5,
+   2.0
+  ],
+  "jitter_rho": [
+   0.05,
+   0.5
+  ],
+  "ipm_eps": 0.5,
+  "partitions": [
+   "iid",
+   "dir0.5",
+   "dir0.1"
+  ],
+  "n_train": [
+   10,
+   20
+  ],
+  "n_test": [
+   10,
+   15,
+   20
+  ],
+  "q_train": [
+   0.0,
+   0.1,
+   0.2,
+   0.3,
+   0.4
+  ],
+  "q_stress": [
+   0.5
+  ],
+  "virtual_per_aq": 2,
+  "seeds": {
+   "train": [
+    0,
+    1,
+    2
+   ],
+   "val": [
+    100
+   ],
+   "test": [
+    200
+   ]
+  },
+  "plain": {
+   "train": {
+    "seeds": [
+     0
+    ],
+    "q": [
+     0.3
+    ],
+    "attacks": [
+     "alie",
+     "ipm",
+     "minmax",
+     "minsum",
+     "sign_flip",
+     "random_noise",
+     "label_flip",
+     "gradient_ascent"
+    ]
+   },
+   "val": {
+    "seeds": [
+     100
+    ],
+    "q": [
+     0.3
+    ],
+    "attacks": [
+     "alie",
+     "ipm",
+     "minmax",
+     "minsum",
+     "sign_flip",
+     "random_noise",
+     "label_flip",
+     "gradient_ascent"
+    ]
+   },
+   "test": {
+    "seeds": [
+     200
+    ],
+    "q": [
+     0.3,
+     0.5
+    ],
+    "attacks": [
+     "alie",
+     "ipm",
+     "minmax",
+     "minsum",
+     "sign_flip",
+     "random_noise",
+     "label_flip",
+     "gradient_ascent"
+    ]
+   }
+  },
+  "eval_test_size": 2000,
+  "collapse_acc": 0.2,
+  "collapse_patience": 2
+ },
+ "train": {
+  "d": 32,
+  "heads": 4,
+  "ffn": 64,
+  "layers": 2,
+  "dropout": 0.1,
+  "batch_rounds": 64,
+  "steps_per_epoch": 500,
+  "max_epochs": 25,
+  "patience": 6,
+  "lr": 0.001,
+  "wd": 0.0001,
+  "warmup": 200,
+  "clip": 1.0,
+  "lambda_type": 0.5,
+  "plain_mix": 0.3,
+  "seed": 0,
+  "logreg_tokens": 300000,
+  "logreg_C": [
+   0.01,
+   0.1,
+   1.0,
+   10.0
+  ]
+ },
+ "eval": {
+  "fprs": [
+   0.01,
+   0.05
+  ],
+  "ece_bins": 15,
+  "belief_fpr": 0.05
+ }
+}

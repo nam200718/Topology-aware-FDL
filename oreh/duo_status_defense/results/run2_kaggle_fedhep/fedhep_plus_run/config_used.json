@@ -1,0 +1,52 @@
+{
+ "base": {
+  "dataset": "cifar100",
+  "regime": "moderate",
+  "clients": 15,
+  "rounds": 25,
+  "train": 10000,
+  "test": 3000,
+  "lr": 0.05,
+  "eval_every": 1
+ },
+ "seed": 42,
+ "repo_rev": "9fef45f34ecb27373d1296dce2d33bab1de0110b",
+ "methods": [
+  "topo_v4",
+  "topo_v4_counter_asym",
+  "topo_v51_bal_dl",
+  "topo_v51_bal_dl_counter_asym",
+  "fedbabu",
+  "fedrod",
+  "ifca",
+  "ditto",
+  "multikrum"
+ ],
+ "attacks": [
+  "alie",
+  "ipm",
+  "minmax",
+  "minsum",
+  "label_flip",
+  "sign_flip",
+  "gradient_ascent",
+  "random_noise"
+ ],
+ "rates": [
+  0.0,
+  0.2,
+  0.3
+ ],
+ "n_attackers": {
+  "0.2": 3,
+  "0.3": 4
+ },
+ "counter": {
+  "bits": 2,
+  "up": 1,
+  "down": 2,
+  "accept_at": 2
+ },
+ "multikrum_told_true_f": true,
+ "n_runs": 153
+}
