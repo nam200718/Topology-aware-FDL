@@ -18,25 +18,49 @@ from .detector import FEATURES
 from .runner import tracking_metrics
 
 
-def find_previous_results(src: Path = Path("/kaggle/input"), folder: str = "exp_results") -> List[dict]:
-    """Every result JSON in `<anything>/<folder>/` under `src`, from folders or zip archives,
-    whatever code version produced it. Duplicates (same file name) are read once."""
-    seen, out = set(), []
-    if not src.is_dir():
-        return out
-    for p in src.rglob(f"{folder}/*.json"):
-        if p.name not in seen:
-            seen.add(p.name)
-            out.append(json.loads(p.read_text()))
-    for z in src.rglob("*.zip"):
-        with zipfile.ZipFile(z) as zf:
-            for member in zf.namelist():
-                parts = Path(member).parts
-                if len(parts) >= 2 and parts[-2] == folder and member.endswith(".json") \
-                        and parts[-1] not in seen:
-                    seen.add(parts[-1])
-                    out.append(json.loads(zf.read(member)))
-    return out
+def _is_result(d) -> bool:
+    return isinstance(d, dict) and {"job", "accuracy", "attackers"} <= d.keys()
+
+
+def find_results(roots: Iterable[Path]) -> dict:
+    """{file name: result} for every per-job result JSON under `roots`, in folders or zip
+    archives, recognised by content (keys job / accuracy / attackers), so it does not matter
+    which folder Kaggle mounted them under. The first copy of a file name wins. Prints what
+    each root contributed."""
+    found = {}
+    for root in roots:
+        root = Path(root)
+        if not root.is_dir():
+            print(f"  {root}: not present")
+            continue
+        n0 = len(found)
+        for p in root.rglob("*.json"):
+            if p.name in found:
+                continue
+            try:
+                d = json.loads(p.read_text())
+            except (ValueError, OSError):
+                continue
+            if _is_result(d):
+                found[p.name] = d
+        for z in root.rglob("*.zip"):
+            try:
+                zf = zipfile.ZipFile(z)
+            except zipfile.BadZipFile:
+                continue
+            with zf:
+                for member in zf.namelist():
+                    name = Path(member).name
+                    if not member.endswith(".json") or name in found:
+                        continue
+                    try:
+                        d = json.loads(zf.read(member))
+                    except ValueError:
+                        continue
+                    if _is_result(d):
+                        found[name] = d
+        print(f"  {root}: {len(found) - n0} result file(s)")
+    return found
 
 
 def launch(module: str, jobs: List[dict], work: Path, tag: str, devices: List[str],
