@@ -111,7 +111,8 @@ class RoundScorer:
         # New clients default to baseline 0 (the round's own median), not their first
         # observed value: seeding a client's baseline with its own debut round would make
         # an attacker that is anomalous from round one invisible to this feature forever.
-        base = torch.tensor([self.baseline.get(c, 0.0) for c in ok])
+        base = torch.tensor([self.baseline.get(c, 0.0) for c in ok],
+                            device=raw_norm.device, dtype=raw_norm.dtype)
         F[:, 1] = (raw_norm - base).abs()
         prob = probabilities(F[:, :3] if use_dup else F[:, :2])
         for k, c in enumerate(ok):
