@@ -160,7 +160,7 @@ def make_all(ev) -> List[Path]:
     roc_per_attack(ev, tok, out)
     auroc_heatmap(ev, out)
     bars_by_attack(ev, out, "tpr1_in", "tpr1_by_attack.png", title="TPR at FPR 1% (within group)")
-    bars_by_attack(ev, out, "auroc", "attnn_vs_deepset_vs_lr.png", methods=["attnn", "deepset", "logreg"],
+    bars_by_attack(ev, out, "auroc", "attnn_vs_deepset_vs_lr.png", methods=["attnn", "deepset", "mlp", "logreg"],
                    title="AUROC by attack")
     belief_curves(ev, out)
     type_confusion(ev, out)

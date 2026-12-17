@@ -106,8 +106,8 @@ table.t tr.ours td { background: #f1f7fe; }
 }
 .controls input[type=number] { width: 58px; }
 .controls input[type=range] { width: 150px; }
-.seg { display: inline-flex; border: 1px solid #cfcfcf; border-radius: 7px; overflow: hidden; }
-.seg button { font: inherit; font-size: 13px; border: 0; background: #fff; padding: 5px 10px; cursor: pointer; color: var(--ink-2); }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid #cfcfcf; border-radius: 7px; overflow: hidden; }
+.seg button { white-space: nowrap; font: inherit; font-size: 13px; border: 0; background: #fff; padding: 5px 10px; cursor: pointer; color: var(--ink-2); }
 .seg button + button { border-left: 1px solid #cfcfcf; }
 .seg button.on { background: var(--ink); color: #fff; }
 .readout { display: flex; flex-wrap: wrap; gap: 10px 26px; font-size: 14px; color: var(--ink-2); margin-top: 8px; }
@@ -133,3 +133,10 @@ svg text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
   section { min-height: auto; page-break-after: always; padding-top: 24px; }
   details { display: block; }
 }
+
+/* MathML formulas */
+.formula.math { white-space: normal; font-family: inherit; padding: 10px 16px; }
+.formula.math .mrow { display: flex; align-items: center; gap: 18px; justify-content: space-between; }
+.formula.math math { font-size: 1.12em; margin: 6px 0; text-align: left; }
+.formula.math .tag { color: var(--ink2, #666); font-size: 12px; white-space: nowrap; }
+.note b { color: #191919; }

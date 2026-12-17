@@ -96,3 +96,18 @@ out = HERE / "data.js"
 out.write_text("window.REPORT_DATA = " + json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8")
 print(f"wrote {out} ({out.stat().st_size / 1024:.0f} KB); fedhep runs {len(data['fedhep']['summary'])}, "
       f"telemetry runs {len(data['fedhep']['telemetry'])}, cohort {len(data['fedhep']['cohort'])}")
+
+
+# Single self-contained file (CSS, data and JS inlined): opens anywhere, easy to send.
+html = (HERE / "index.html").read_text(encoding="utf-8")
+css = (HERE / "style.css").read_text(encoding="utf-8")
+app = (HERE / "app.js").read_text(encoding="utf-8")
+data_js = out.read_text(encoding="utf-8")
+for tag, body in (('<link rel="stylesheet" href="style.css">', f"<style>\n{css}</style>"),
+                  ('<script src="data.js"></script>', f"<script>\n{data_js}</script>"),
+                  ('<script src="app.js"></script>', f"<script>\n{app}</script>")):
+    assert html.count(tag) == 1, tag
+    html = html.replace(tag, body)
+standalone = HERE / "FedHEP_progress_17-12-26.html"
+standalone.write_text(html, encoding="utf-8")
+print(f"wrote {standalone} ({standalone.stat().st_size / 1024:.0f} KB)")

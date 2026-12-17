@@ -28,6 +28,7 @@ from attnn.features import FEATURE_NAMES  # noqa: E402
 from attnn.fl import strict_fp32  # noqa: E402
 from attnn.generate import code_version  # noqa: E402
 from attnn.metrics import auroc, confusion, ece, threshold_at_fpr, tpr_at_fpr  # noqa: E402
+from attnn.model import NEURAL  # noqa: E402
 from attnn.train import load_checkpoint, predict  # noqa: E402
 
 EP_COLS = ["episode", "kind", "n", "partition", "seed", "attack", "q", "k", "rho"]
@@ -41,7 +42,7 @@ def all_scores(ckpt_dir: Path, R_val, R_test, device, version: str = None, trans
     transfer=True scores frozen checkpoints from another dataset (e.g. MNIST -> CIFAR-10): only the
     feature definition must match; the model, standardizer and pi_train stay as trained."""
     methods, type_logits = {}, None
-    for name in ("attnn", "deepset"):
+    for name in NEURAL:
         path = ckpt_dir / f"ckpt_{name}.pt"
         if not path.exists():
             continue
@@ -164,6 +165,7 @@ def main():
     ap.add_argument("--ckpt", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--device", default="cpu")
+    ap.add_argument("--code-version", default=None, help="score data and checkpoints of this code version")
     ap.add_argument("--transfer", action="store_true",
                     help="--ckpt holds frozen models trained on another dataset; thresholds still come from this val")
     a = ap.parse_args()
@@ -173,7 +175,7 @@ def main():
     dev = torch.device(a.device)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    version = code_version()
+    version = a.code_version or code_version()
     va = load_rounds(a.data, ["val"], cfg, version)
     te = load_rounds(a.data, ["test"], cfg, version)
     methods, type_logits = all_scores(Path(a.ckpt), va, te, dev, version, a.transfer)

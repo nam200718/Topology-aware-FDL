@@ -22,7 +22,7 @@ import torch  # noqa: E402
 from attnn import belief, config, metrics  # noqa: E402
 from attnn.features import FEATURE_NAMES, median0, round_features  # noqa: E402
 from attnn.fl import get_flat, layer_slices, local_update, make_model  # noqa: E402
-from attnn.model import AttNN, DeepSet, count_params  # noqa: E402
+from attnn.model import MLP, AttNN, DeepSet, count_params  # noqa: E402
 from attnn.train import loss_fn  # noqa: E402
 
 F = len(FEATURE_NAMES)
@@ -31,7 +31,7 @@ F = len(FEATURE_NAMES)
 def check_permutation_equivariance():
     torch.manual_seed(0)
     x, pad, perm = torch.randn(3, 7, F), torch.zeros(3, 7, dtype=torch.bool), torch.randperm(7)
-    for model in (AttNN().eval(), DeepSet().eval()):
+    for model in (AttNN().eval(), DeepSet().eval(), MLP().eval()):
         with torch.no_grad():
             z, tl = model(x, pad)
             zp, tlp = model(x[:, perm], pad)
@@ -44,7 +44,7 @@ def check_padding_invariance():
     xp = torch.cat([x, 100 * torch.randn(1, 3, F)], 1)
     pad = torch.tensor([[False] * 5 + [True] * 3])
     other = torch.randn(1, 8, F)
-    for model in (AttNN().eval(), DeepSet().eval()):
+    for model in (AttNN().eval(), DeepSet().eval(), MLP().eval()):
         for grad in (False, True):
             with torch.set_grad_enabled(grad):
                 z, tl = model(x, torch.zeros(1, 5, dtype=torch.bool))

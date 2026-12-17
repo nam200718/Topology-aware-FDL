@@ -116,7 +116,10 @@ class Config:
                    eval=EvalConfig(**d["eval"]))
 
     def gen_key(self) -> str:
-        return hashlib.sha256(json.dumps(asdict(self.gen), sort_keys=True).encode()).hexdigest()[:10]
+        d = asdict(self.gen)
+        if d.get("dataset") == "mnist":
+            d.pop("dataset")  # MNIST keys stay as they were before the dataset field existed
+        return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()[:10]
 
 
 def _with_dataset(cfg: Config, dataset: str) -> Config:

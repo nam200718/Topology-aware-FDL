@@ -67,7 +67,7 @@ def launch_shards(module: str, args: List[str], out_dir, devices: Sequence[str],
     return run_procs(cmds, logs, deadline, work, progress, poll)
 
 
-CKPT_FILES = ("ckpt_attnn.pt", "ckpt_deepset.pt", "baselines.json")
+CKPT_FILES = ("ckpt_attnn.pt", "ckpt_deepset.pt", "ckpt_mlp.pt", "baselines.json")
 
 
 def _ckpt_dataset(path: Path) -> str:
