@@ -5,6 +5,8 @@ Work from 2026-12-15 to 2026-12-17, separate from the midterm material in `oreh/
 | Path | What |
 |---|---|
 | `fedhep_plus/` | Python package: attacks (ALIE, IPM, Min-Max, Min-Sum), formula detector, saturating-counter hook, FedHEP and baseline engines with attack injection, job runners, Kaggle helpers |
+| `24-12-26/duo_v2_fedhep.ipynb`, `24-12-26/duo_v2_baselines.ipynb` | Kaggle notebooks of the duo v2 study, run in parallel: all FedHEP arms (234 jobs) and FedBABU / FedRS / Ditto (189 jobs) |
+| `24-12-26/plan_duo_v2.md` | Duo v2: bugs found, changes, shared protocol, experiments |
 | `fedhep_plus_resume.ipynb` | Kaggle notebook used for the FedHEP runs (clones the repo, calls `fedhep_plus`) |
 | `fedhep_plus_pilot.ipynb`, `build_fedhep_plus_notebook.py` | First Kaggle notebook (code embedded with `%%writefile`) and its generator; kept for reference |
 | `output/accept_ignore/baselines/` | 85 baseline result JSONs read by the resume notebook |

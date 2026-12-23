@@ -39,9 +39,14 @@ SCENARIOS = {  # name -> (payload, schedule)
 }
 
 
+NOT_VERSIONED = {"kaggle_tools.py", "plots.py"}  # only read finished results
+
+
 def code_version() -> str:
+    """Hash of everything that can change a result. Editing tables or plots keeps old results valid."""
     h = hashlib.sha256()
-    for f in sorted([*Path(__file__).parent.glob("*.py"), *(ROOT / "src").rglob("*.py")]):
+    own = [f for f in Path(__file__).parent.glob("*.py") if f.name not in NOT_VERSIONED]
+    for f in sorted([*own, *(ROOT / "src").rglob("*.py")]):
         h.update(f.relative_to(ROOT).as_posix().encode())
         h.update(f.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()[:12]

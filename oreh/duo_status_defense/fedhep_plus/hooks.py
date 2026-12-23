@@ -19,6 +19,10 @@ SaturatingCounterHook   n-bit saturating counter per client (branch-predictor st
     poisoned rounds under a 1-in-4 attack schedule; sym + hard_tau brought that to ~10%).
     There is no permanent rejection either way: an ignored client still receives the models,
     still trains and is still scored, so it can always return.
+    Settings used by compare_runner: 2-bit +1/-2 (duo v1; one flag already means IGNORE, so it
+    matched the bare rule p > threshold on 99.8% of the logged decisions), 3-bit +1/-4 (duo v2;
+    several flags take several good rounds to clear) and 1-bit +1/-1, which IS the bare rule.
+OracleHook              ignores exactly the true attackers: the upper bound for any filter.
 SoftWeightHook          aggregation weight = n_samples * (1 - p), each client's update first
     clipped to `clip_mult` times this round's median update norm (component-wise after
     rescaling) — the rebuttal's own SCCF aggregation clips at 3x the lower-quartile norm
@@ -63,6 +67,19 @@ class SaturatingCounterHook(DefenseHook):
 
     def filter_clustering_signals(self, round_num, signals, ctx):
         return {c: v for c, v in signals.items() if self.accepted(c)}
+
+
+class OracleHook(DefenseHook):
+    """Told who the attackers are. Not a defense, only a reference."""
+
+    def __init__(self, attackers):
+        self.attackers = frozenset(attackers)
+
+    def pre_filter_client_update(self, round_num, client_id, state, delta, ctx):
+        return client_id not in self.attackers and bool(torch.isfinite(delta).all()), state
+
+    def filter_clustering_signals(self, round_num, signals, ctx):
+        return {c: v for c, v in signals.items() if c not in self.attackers}
 
 
 class SoftWeightHook(DefenseHook):

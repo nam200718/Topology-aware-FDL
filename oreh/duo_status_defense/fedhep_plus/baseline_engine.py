@@ -13,14 +13,15 @@ import numpy as np
 import torch
 
 from src.core.centralized_engine import CentralizedEngine
+from src.core.defense_hooks import compute_model_parameter_slices
 from src.core.ifca_engine import IFCAEngine
 
-from . import attacks
+from . import attacks, jitter
 
 
 def make_plus(engine: CentralizedEngine, *, payload: str, schedule: str, num_attackers: int,
               schedule_args: Optional[dict] = None, seed: int) -> CentralizedEngine:
-    known = ("none", *attacks.PAYLOADS, *attacks.UPDATER_NATIVE)
+    known = ("none", *jitter.PAYLOADS, *attacks.UPDATER_NATIVE)
     if payload not in known:
         raise ValueError(f"payload must be one of {known}")
     n = engine.config.clients.num_clients
@@ -31,6 +32,16 @@ def make_plus(engine: CentralizedEngine, *, payload: str, schedule: str, num_att
     engine.attackers = sorted(int(c) for c in pick)
     engine.payload, engine.schedule = payload, schedule
     engine.schedule_args = dict(schedule_args or {})
+    engine.attack_seed = seed
+    # Same threat model as PlusEngine: colluders craft trainable coordinates only, never the
+    # BatchNorm buffers that model_to_vector also puts in the weight vector.
+    model = engine.updater.global_model
+    if sum(v.numel() for v in model.state_dict().values()) != len(engine.server_weights):
+        raise ValueError("server weights do not match global_model, cannot locate its buffers")
+    keep = torch.ones(len(engine.server_weights), dtype=torch.bool)
+    for start, end in compute_model_parameter_slices(model).buffers:
+        keep[start:end] = False
+    engine.trainable_index = keep.nonzero().squeeze(1).to(engine.server_weights.device)
     if payload in attacks.UPDATER_NATIVE:
         # v5-native attacks are driven by ClientState.is_byzantine inside src/core/updater.py;
         # CentralizedEngine's own training loop already honours it, so no run_round override
@@ -54,17 +65,21 @@ def _poison(engine, updated_states, round_num, start_of):
 
     `start_of(cid)` is the model that client started the round from: the server model for star
     baselines, its cluster's model for IFCA. Colluding attackers see every honest delta (the
-    usual ALIE/IPM/Min-Max/Min-Sum threat model) and all send the same crafted delta, each added
-    to its own starting model."""
+    usual ALIE/IPM/Min-Max/Min-Sum threat model). Their deltas are identical except under
+    minsum_jitter, and each is added to the attacker's own starting model."""
     active = [s.client_id for s in updated_states if s.client_id in engine.attackers]
     if not active or not attacks.is_attack_round(engine.schedule, round_num, **engine.schedule_args):
         return
     honest = [s for s in updated_states if s.client_id not in active]
-    H = torch.stack([s.weights - start_of(s.client_id) for s in honest]).float()
-    bad = attacks.craft(engine.payload, H, len(updated_states), len(active))
+    idx = engine.trainable_index
+    H = torch.stack([(s.weights - start_of(s.client_id))[idx] for s in honest]).float()
+    gen = jitter.round_generator(engine.attack_seed, round_num, H.device)
+    bad = dict(zip(active, jitter.craft_rows(engine.payload, H, len(updated_states), len(active), gen)))
     for s in updated_states:
-        if s.client_id in active:
-            s.weights = (start_of(s.client_id) + bad.to(s.weights.dtype)).clone()
+        if s.client_id in bad:
+            w = s.weights.clone()  # buffers keep the values of the attacker's own local training
+            w[idx] = start_of(s.client_id)[idx] + bad[s.client_id].to(w.dtype)
+            s.weights = w
 
 
 class CentralizedEnginePlus(CentralizedEngine):

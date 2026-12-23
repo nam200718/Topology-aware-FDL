@@ -6,7 +6,7 @@ import torch
 
 from src.core.hierarchical_ensemble_engine import HierarchicalEnsembleEngine
 
-from . import attacks, detector
+from . import attacks, detector, jitter
 
 
 def _index(ranges, device) -> torch.Tensor:
@@ -16,9 +16,11 @@ def _index(ranges, device) -> torch.Tensor:
 class PlusEngine(HierarchicalEnsembleEngine):
     def __init__(self, config, topology, aggregator, device="cpu", *, payload: str = "none",
                  schedule: str = "always", num_attackers: int = 0, schedule_args: Optional[dict] = None,
-                 use_dup: bool = True):
+                 use_dup: bool = True, detector_version: str = "v1", count_ignored: bool = False):
+        """`count_ignored=True` restores the v5 cluster size, which still counts ignored clients
+        (duo v1 as it was run); see `_apply_cluster_momentum`."""
         super().__init__(config, topology, aggregator, device)
-        known = ("none", *attacks.PAYLOADS, *attacks.UPDATER_NATIVE)
+        known = ("none", *jitter.PAYLOADS, *attacks.UPDATER_NATIVE)
         if payload not in known:
             raise ValueError(f"payload must be one of {known}")
         if payload in attacks.UPDATER_NATIVE and schedule != "always":
@@ -40,7 +42,9 @@ class PlusEngine(HierarchicalEnsembleEngine):
         self.shared_index = _index([*ps.backbone, *ps.root_head, *ps.parent_head], dev)
         # Parent heads differ by cluster, so the detector compares backbone + Root only.
         self.score_index = _index([*ps.backbone, *ps.root_head], dev)
-        self.scorer = detector.RoundScorer()
+        self.scorer = detector.RoundScorer(version=detector_version)
+        self.count_ignored = count_ignored
+        self._ignored: List[int] = []  # participants whose update was ignored this round
         self.telemetry: List[Dict[str, Any]] = []
 
     def _attacking(self, round_num: int, participants: List[int]) -> List[int]:
@@ -49,15 +53,25 @@ class PlusEngine(HierarchicalEnsembleEngine):
             return []
         return active
 
-    def _poison(self, active, participants, trained, before):
-        """Overwrite the shared coordinates of active attackers with one crafted delta."""
+    def _apply_cluster_momentum(self, hid, new_weights, intra_cluster_deltas=None, cluster_size=None):
+        """With cluster_momentum_beta < 0, v5 keeps a share 1 - n_active / n_members of the old
+        Parent head, meant for clients that were not sampled. An ignored client was sampled and
+        rejected on purpose, so it must not hold the Parent head back: leave it out of n_members."""
+        if cluster_size is not None and not self.count_ignored:
+            cluster_size -= sum(self.topology.get_neighbors(c)[0] == hid for c in self._ignored)
+        super()._apply_cluster_momentum(hid, new_weights, intra_cluster_deltas=intra_cluster_deltas,
+                                        cluster_size=cluster_size)
+
+    def _poison(self, round_num, active, participants, trained, before):
+        """Overwrite the shared coordinates of active attackers with their crafted deltas."""
         honest = [c for c in participants if c not in self.attackers]
         idx = self.shared_index
         H = torch.stack([(trained[c].weights - before[c])[idx] for c in honest]).float()
-        bad = attacks.craft(self.payload, H, len(participants), len(active))
-        for c in active:
+        gen = jitter.round_generator(self.config.env.seed, round_num, H.device)
+        bad = jitter.craft_rows(self.payload, H, len(participants), len(active), gen)
+        for c, row in zip(active, bad):
             w = trained[c].weights.clone()
-            w[idx] = before[c][idx] + bad.to(w.dtype)
+            w[idx] = before[c][idx] + row.to(w.dtype)
             trained[c].weights = w
             if trained[c].parent_weights is not None:
                 trained[c].parent_weights = w.clone()
@@ -77,8 +91,8 @@ class PlusEngine(HierarchicalEnsembleEngine):
             trained[cid] = new
 
         active = self._attacking(round_num, participants)
-        if active and self.payload in attacks.PAYLOADS:
-            self._poison(active, participants, trained, weights_before)
+        if active and self.payload in jitter.PAYLOADS:
+            self._poison(round_num, active, participants, trained, weights_before)
 
         deltas = {c: (trained[c].weights - weights_before[c]).detach() for c in participants}
         p, feats = self.scorer.score_round(deltas, self.score_index, self.use_dup)
@@ -115,4 +129,5 @@ class PlusEngine(HierarchicalEnsembleEngine):
             else:
                 old = self.all_client_deltas.get(cid)
                 self.all_client_deltas[cid] = delta.clone() if old is None else 0.5 * old + 0.5 * delta
+        self._ignored = [c for c in participants if c not in cur]
         return accepted, cur, cur_root

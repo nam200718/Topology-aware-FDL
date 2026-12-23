@@ -29,14 +29,22 @@ NOT a calibrated probability.
 
 Published colluding attacks send identical vectors, which makes e_dup almost a give-away.
 `use_dup=False` scores without it, to show how much of the result depends on that.
+
+VERSIONS
+    v1  as above: every feature one-sided, MAD floor 0.02 everywhere.
+    v2  e_dir two-sided: ALIE / Min-Max / Min-Sum sit much CLOSER to the median than any honest
+        client (e_dir 0.06-0.15 against about 0.8 in the seed-42 runs), which v1 clips to zero and
+        so catches mostly through e_dup. MAD floor 0.05 for e_norm: 95 of v1's 99 honest flags
+        came from that feature alone. Both were chosen on seed-42 logs.
 """
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import torch
 
 FEATURES = ("e_dir", "e_norm", "e_dup", "e_sign")
 CHI2_98 = {2: 7.824, 3: 9.837}
 EPS = 1e-12
+VERSIONS = {"v1": {}, "v2": {"two_sided_dir": True, "norm_floor": 0.05}}
 
 
 def features(D: torch.Tensor) -> torch.Tensor:
@@ -58,10 +66,18 @@ def features(D: torch.Tensor) -> torch.Tensor:
     return torch.stack([e_dir, e_norm, e_dup, e_sign], dim=1)
 
 
-def probabilities(F: torch.Tensor, floor: float = 0.02) -> torch.Tensor:
+def probabilities(F: torch.Tensor, floor: float = 0.02, two_sided_dir: bool = False,
+                  norm_floor: Optional[float] = None) -> torch.Tensor:
+    """F [n, 2 or 3]: e_dir, e_norm and optionally e_dup. The defaults are detector v1."""
     med = F.median(dim=0).values
     mad = (F - med).abs().median(dim=0).values
-    z = ((F - med) / (1.4826 * mad).clamp_min(floor)).clamp(min=0.0)
+    floors = torch.full_like(mad, floor)
+    if norm_floor is not None:
+        floors[1] = norm_floor
+    dev = (F - med) / torch.maximum(1.4826 * mad, floors)
+    z = dev.clamp(min=0.0)
+    if two_sided_dir:
+        z[:, 0] = dev[:, 0].abs()
     return torch.sigmoid(((z ** 2).sum(dim=1) - CHI2_98[F.shape[1]]) / 2.0)
 
 
@@ -93,8 +109,9 @@ class RoundScorer:
     """Stateful scorer: as `score_round`, but e_norm is judged against each client's own
     EMA baseline instead of only this round's median (see module docstring)."""
 
-    def __init__(self, momentum: float = 0.9):
+    def __init__(self, momentum: float = 0.9, version: str = "v1"):
         self.momentum = momentum
+        self.options = VERSIONS[version]
         self.baseline: Dict[int, float] = {}
 
     def score_round(self, deltas: Dict[int, torch.Tensor], index: torch.Tensor,
@@ -114,7 +131,7 @@ class RoundScorer:
         base = torch.tensor([self.baseline.get(c, 0.0) for c in ok],
                             device=raw_norm.device, dtype=raw_norm.dtype)
         F[:, 1] = (raw_norm - base).abs()
-        prob = probabilities(F[:, :3] if use_dup else F[:, :2])
+        prob = probabilities(F[:, :3] if use_dup else F[:, :2], **self.options)
         for k, c in enumerate(ok):
             p[c] = float(prob[k])
             feats[c] = [float(v) for v in F[k]]
