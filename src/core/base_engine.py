@@ -116,22 +116,50 @@ class BaseEngine(ABC):
         
         non_iid_enabled = getattr(self.config.non_iid, "enabled", True)
         alpha = getattr(self.config.non_iid, "alpha", 0.5)
-        
-        from src.data.dataset import partition_data
-        self.client_indices: Dict[int, List[int]] = partition_data(
-            self.train_dataset, 
-            self.config.clients.num_clients, 
-            non_iid=non_iid_enabled, 
-            alpha=alpha, 
-            seed=self.config.env.seed
-        )
-        self.client_test_indices: Dict[int, List[int]] = partition_data(
-            self.test_dataset, 
-            self.config.clients.num_clients, 
-            non_iid=non_iid_enabled, 
-            alpha=alpha, 
-            seed=self.config.env.seed
-        )
+        partition_mode = getattr(self.config.non_iid, "partition_mode", "dirichlet")
+        self.client_communities: Dict[int, int] | None = None
+
+        from src.data.dataset import partition_data, partition_data_clustered
+        if non_iid_enabled and partition_mode != "dirichlet":
+            num_comm = int(getattr(self.config.non_iid, "num_communities", 5))
+            intra_alpha = float(getattr(self.config.non_iid, "intra_alpha", 0.3))
+            comm_overlap = float(getattr(self.config.non_iid, "community_overlap", 0.0))
+            outlier_frac = float(getattr(self.config.non_iid, "outlier_fraction", 0.0))
+            self.client_indices, self.client_communities = partition_data_clustered(
+                self.train_dataset,
+                self.config.clients.num_clients,
+                num_communities=num_comm,
+                intra_alpha=intra_alpha,
+                mode=partition_mode,
+                community_overlap=comm_overlap,
+                outlier_fraction=outlier_frac,
+                seed=self.config.env.seed,
+            )
+            self.client_test_indices, _ = partition_data_clustered(
+                self.test_dataset,
+                self.config.clients.num_clients,
+                num_communities=num_comm,
+                intra_alpha=intra_alpha,
+                mode=partition_mode,
+                community_overlap=comm_overlap,
+                outlier_fraction=outlier_frac,
+                seed=self.config.env.seed,
+            )
+        else:
+            self.client_indices: Dict[int, List[int]] = partition_data(
+                self.train_dataset, 
+                self.config.clients.num_clients, 
+                non_iid=non_iid_enabled, 
+                alpha=alpha, 
+                seed=self.config.env.seed
+            )
+            self.client_test_indices: Dict[int, List[int]] = partition_data(
+                self.test_dataset, 
+                self.config.clients.num_clients, 
+                non_iid=non_iid_enabled, 
+                alpha=alpha, 
+                seed=self.config.env.seed
+            )
         self.client_test_indices_t = {
             cid: torch.tensor(idxs, dtype=torch.long, device=self.device)
             for cid, idxs in self.client_test_indices.items()
@@ -143,6 +171,10 @@ class BaseEngine(ABC):
             cluster_method = "label_aware" if self.config.topology.params.get("cluster_by_label_dist", False) else "random"
 
         if cluster_method == "label_aware" and hasattr(self.topology, "build_distribution_aware"):
+            if self.client_communities is not None:
+                n_true_comm = len({g for g in self.client_communities.values() if g >= 0})
+                if n_true_comm >= 1:
+                    self.topology.num_clusters = n_true_comm
             from src.data.dataset import _get_labels
             all_train_labels = _get_labels(self.train_dataset)
             if all_train_labels is not None:
@@ -207,6 +239,14 @@ class BaseEngine(ABC):
                 state.is_byzantine = True
                 state.byzantine_type = self.config.robustness.byzantine_type
             self.clients_state[client_id] = state
+
+        holdout_frac = float(getattr(self.config.clients, "holdout_client_fraction", 0.0))
+        num_c = int(self.config.clients.num_clients)
+        if holdout_frac > 0.0 and num_c >= 2:
+            n_holdout = max(1, min(num_c - 1, int(round(num_c * holdout_frac))))
+            self.holdout_clients = set(range(num_c - n_holdout, num_c))
+        else:
+            self.holdout_clients = set()
             
     def get_current_lr(self, round_num: int) -> float:
         base_lr = self.config.clients.local_lr
@@ -446,6 +486,31 @@ class BaseEngine(ABC):
             except OSError:
                 pass
 
+    def _select_participants(self) -> List[int]:
+        num_total = self.config.clients.num_clients
+        holdout = getattr(self, "holdout_clients", set())
+        eligible = [c for c in range(num_total) if c not in holdout]
+        if not eligible:
+            eligible = list(range(num_total))
+        fraction = float(getattr(self.config.clients, "participation_fraction", 1.0))
+        if fraction < 1.0 and len(eligible) > 1:
+            k = max(1, int(round(fraction * len(eligible))))
+            return sorted(self.rng.choice(eligible, size=k, replace=False).tolist())
+        return eligible
+
+    def _compute_holdout_metrics(self, per_client_open: Dict[int, float]) -> Dict[str, float]:
+        holdout = getattr(self, "holdout_clients", set())
+        if not holdout or not per_client_open:
+            return {}
+        cold = [float(v) for cid, v in per_client_open.items() if cid in holdout]
+        seen = [float(v) for cid, v in per_client_open.items() if cid not in holdout]
+        out: Dict[str, float] = {}
+        if cold:
+            out["cold_start_open_acc"] = round(float(np.mean(cold)), 4)
+        if seen:
+            out["seen_clients_open_acc"] = round(float(np.mean(seen)), 4)
+        return out
+
     def should_evaluate(self, round_num: int) -> bool:
         """True on every eval_interval-th round and always on the final round."""
         interval = max(1, getattr(self.config, "eval_interval", 1))
@@ -502,7 +567,10 @@ class BaseEngine(ABC):
         lr = self.get_current_lr(eval_round) if eval_round is not None else self.config.clients.local_lr
         use_foreach = self.device.type in ("cuda", "cpu")
         heads = {}
+        holdout = getattr(self, "holdout_clients", set())
         for client_id in range(self.config.clients.num_clients):
+            if client_id in holdout:
+                continue
             state = self.clients_state[client_id]
             base_w = self.server_weights
             if getattr(state, "is_byzantine", False) or base_w is None:
@@ -567,7 +635,10 @@ class BaseEngine(ABC):
         use_foreach = self.device.type in ("cuda", "cpu")
         criterion = torch.nn.CrossEntropyLoss()
         ft_weights = {}
+        holdout = getattr(self, "holdout_clients", set())
         for client_id in range(self.config.clients.num_clients):
+            if client_id in holdout:
+                continue
             state = self.clients_state[client_id]
             if getattr(state, "is_byzantine", False):
                 continue
@@ -652,7 +723,7 @@ class BaseEngine(ABC):
                     state = self.clients_state[client_id]
                     if getattr(state, "is_byzantine", False):
                         continue
-                    if pers_method not in ("fedavg_ft", "fedbabu") and getattr(state, "local_weights", None) is None:
+                    if pers_method not in ("fedavg_ft", "fedbabu", "fedrod", "ditto", "fedrep", "fedper", "apfl", "fedala") and getattr(state, "local_weights", None) is None:
                         continue
                     idxs = self.client_test_indices_t.get(client_id, None)
                     if idxs is None or len(idxs) == 0:
@@ -673,7 +744,7 @@ class BaseEngine(ABC):
                     else:
                         if pers_method == "fedavg_ft":
                             w_eval = ft_weights.get(client_id, self.server_weights)
-                        elif pers_method == "fedbabu":
+                        elif pers_method == "fedbabu" or getattr(state, "local_weights", None) is None:
                             w_eval = self.server_weights
                         else:
                             w_eval = state.local_weights
@@ -715,7 +786,7 @@ class BaseEngine(ABC):
                 state = self.clients_state[client_id]
                 if getattr(state, "is_byzantine", False):
                     continue
-                if pers_method not in ("fedavg_ft", "fedbabu") and getattr(state, "local_weights", None) is None:
+                if pers_method not in ("fedavg_ft", "fedbabu", "fedrod", "ditto", "fedrep", "fedper", "apfl", "fedala") and getattr(state, "local_weights", None) is None:
                     continue
                 client_test_ds = self.client_test_datasets[client_id]
                 if len(client_test_ds) == 0:
@@ -729,7 +800,7 @@ class BaseEngine(ABC):
                 elif pers_method != "fedrod":
                     if pers_method == "fedavg_ft":
                         w_eval = ft_weights.get(client_id, self.server_weights)
-                    elif pers_method == "fedbabu":
+                    elif pers_method == "fedbabu" or getattr(state, "local_weights", None) is None:
                         w_eval = self.server_weights
                     else:
                         w_eval = state.local_weights

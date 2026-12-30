@@ -89,7 +89,17 @@ class IFCAEngine(CentralizedEngine):
         return int(np.argmin(losses))
 
     def run_round(self, round_num: int):
-        target_clients = self.topology.get_server_connected_clients()
+        all_clients = self.topology.get_server_connected_clients()
+        holdout = getattr(self, "holdout_clients", set())
+        eligible = [c for c in all_clients if c not in holdout]
+        if not eligible:
+            eligible = list(all_clients)
+        fraction = float(getattr(self.config.clients, "participation_fraction", 1.0))
+        if fraction < 1.0 and len(eligible) > 1:
+            k = max(1, int(round(fraction * len(eligible))))
+            target_clients = sorted(self.rng.choice(eligible, size=k, replace=False).tolist())
+        else:
+            target_clients = eligible
         current_lr = self.get_current_lr(round_num)
         cluster_updates: Dict[int, List] = {k: [] for k in range(self.num_clusters)}
 
@@ -118,6 +128,9 @@ class IFCAEngine(CentralizedEngine):
                 rng=self.local_rng,
                 current_lr=current_lr,
             )
+            updated_state.participation_count = (
+                getattr(self.clients_state[client_id], "participation_count", 0) + 1
+            )
             self.clients_state[client_id] = updated_state
             cluster_updates[k_star].append(updated_state)
 
@@ -132,7 +145,7 @@ class IFCAEngine(CentralizedEngine):
             self.metrics.log_round({
                 "round": round_num,
                 "participating_clients": len(target_clients),
-                "total_clients_targeted": len(target_clients),
+                "total_clients_targeted": len(all_clients),
                 "evaluated": False,
             })
             return
@@ -145,7 +158,7 @@ class IFCAEngine(CentralizedEngine):
             "test_accuracy": acc,
             "test_loss": test_loss,
             "participating_clients": len(target_clients),
-            "total_clients_targeted": len(target_clients),
+            "total_clients_targeted": len(all_clients),
             "evaluated": True,
             "ensemble_test_accuracy": ens_acc,
             "ensemble_test_loss": ens_loss,
@@ -155,6 +168,9 @@ class IFCAEngine(CentralizedEngine):
                 float(np.mean(self._cluster_churn_history)) if self._cluster_churn_history else 0.0
             ),
         }
+        round_data.update(
+            self._compute_holdout_metrics(getattr(self, "_last_per_client_open_accuracy", {}))
+        )
 
         if round_num == self.config.num_rounds and getattr(self, "_last_per_client_accuracy", None):
             accs = sorted(self._last_per_client_accuracy.values())

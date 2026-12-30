@@ -155,6 +155,37 @@ class PyTorchLocalUpdater:
 
         self._init_models(model_name, in_channels)
 
+    def compute_root_logits(
+        self,
+        features: torch.Tensor,
+        config,
+        root_head: Optional[nn.Module] = None,
+        root_sd: Optional[dict] = None,
+    ) -> torch.Tensor:
+        """Single source of truth for fc2_root logits under linear / cosine geometry."""
+        geom = str(getattr(config, "hep_root_head_geometry", "linear"))
+        if geom == "cosine":
+            cfg_scale = float(getattr(config, "hep_root_cosine_scale", 0.0))
+            scale = cfg_scale if cfg_scale > 0.0 else math.sqrt(float(features.shape[1]))
+            w = (
+                root_sd["weight"].to(features.device, dtype=features.dtype)
+                if root_sd is not None
+                else root_head.weight
+            )
+            return scale * F.linear(
+                F.normalize(features, dim=1, eps=1e-6),
+                F.normalize(w, dim=1, eps=1e-6),
+            )
+        if root_sd is not None:
+            b = root_sd.get("bias")
+            b_dev = b.to(features.device, dtype=features.dtype) if b is not None else None
+            return F.linear(
+                features,
+                root_sd["weight"].to(features.device, dtype=features.dtype),
+                b_dev,
+            )
+        return root_head(features)
+
     def _init_models(self, model_name, in_channels):
         self.model_name = model_name
         self.in_channels = in_channels
@@ -1071,9 +1102,7 @@ class PyTorchLocalUpdater:
 
     def _train_head_on_cache(self, head, H, Y, optimizer, epochs, batch_size,
                              active_mask_row=None, class_weights=None, logit_adjust=None,
-                             teacher_probs=None, distill_lambda=0.0, grad_clip=None, loss_scale: float = 1.0,
-                             feature_adapter: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
-                             adapter_wd: float = 1e-2):
+                             teacher_probs=None, distill_lambda=0.0, grad_clip=None, loss_scale: float = 1.0):
         """Train one linear head on cached features. Returns the last CE (detached tensor)."""
         n = H.shape[0]
         if n == 0:
@@ -1087,8 +1116,7 @@ class PyTorchLocalUpdater:
                     continue
                 h, y = H[idx], Y[idx]
                 optimizer.zero_grad(set_to_none=True)
-                h_in = h * feature_adapter[0] + feature_adapter[1] if feature_adapter is not None else h
-                logits = head(h_in)
+                logits = head(h)
                 z = logits if logit_adjust is None else logits + logit_adjust
                 if active_mask_row is not None:
                     z = z.masked_fill(~active_mask_row, -1e9)
@@ -1097,9 +1125,6 @@ class PyTorchLocalUpdater:
                 else:
                     ce = self.criterion(z, y)
                 loss = loss_scale * ce
-                if feature_adapter is not None and adapter_wd > 0.0:
-                    gamma, beta = feature_adapter
-                    loss = loss + 0.5 * float(adapter_wd) * ((gamma - 1.0).pow(2).mean() + beta.pow(2).mean())
                 if teacher_probs is not None and distill_lambda > 0.0:
                     loss = loss + distill_lambda * _kl_div(F.log_softmax(logits, dim=1), teacher_probs[idx])
                 loss.backward()
@@ -1108,6 +1133,34 @@ class PyTorchLocalUpdater:
                 optimizer.step()
                 last = ce.detach()
         return last
+
+    @staticmethod
+    def _stratified_train_val_indices(
+        Y: torch.Tensor, val_frac: float = 0.2, seed: int = 42
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Deterministic stratified split keeping >=1 sample per class in train without touching global RNG."""
+        n = int(Y.numel())
+        dev = Y.device
+        if n <= 1:
+            return torch.arange(n, device=dev, dtype=torch.long), torch.empty(0, device=dev, dtype=torch.long)
+        y_cpu = Y.detach().cpu().numpy()
+        rng = np.random.RandomState(int(seed))
+        tr_list, val_list = [], []
+        for cls_val in np.unique(y_cpu):
+            cls_idxs = np.where(y_cpu == cls_val)[0]
+            rng.shuffle(cls_idxs)
+            k_c = len(cls_idxs)
+            if k_c <= 1:
+                tr_list.extend(cls_idxs.tolist())
+            else:
+                n_val = max(1, int(round(k_c * float(val_frac))))
+                n_val = min(k_c - 1, n_val)
+                val_list.extend(cls_idxs[:n_val].tolist())
+                tr_list.extend(cls_idxs[n_val:].tolist())
+        return (
+            torch.tensor(sorted(tr_list), device=dev, dtype=torch.long),
+            torch.tensor(sorted(val_list), device=dev, dtype=torch.long),
+        )
 
     @staticmethod
     def _active_logit_std(logits: torch.Tensor, active_mask: torch.Tensor = None) -> torch.Tensor:
@@ -1182,6 +1235,10 @@ class PyTorchLocalUpdater:
         if state.local_head_state is not None:
             multi_model.fc2_local.load_state_dict(state.local_head_state)
 
+        init_local_sd = None
+        if bool(getattr(config, "hep_oof_simplex", False)):
+            init_local_sd = {k: v.detach().clone() for k, v in multi_model.fc2_local.state_dict().items()}
+
         srv_anchor = bool(getattr(config, "hep_server_anchored_alpha", False))
         srv_root_sd = srv_parent_sd = None
         if srv_anchor:
@@ -1247,7 +1304,10 @@ class PyTorchLocalUpdater:
         # piecewise: integer budgets, active while epoch < budget (legacy).
         # binomial: continuous partition-of-unity weights, constant across epochs.
         total_budget = config.total_local_steps
-        enable_parent = getattr(config, "enable_parent_head", True)
+        per_client_gate = bool(getattr(config, "hep_per_client_parent_gate", False))
+        enable_parent = bool(getattr(config, "enable_parent_head", True)) and (
+            bool(getattr(state, "parent_enabled", True)) if per_client_gate else True
+        )
         exact_simplex = bool(getattr(config, "hep_exact_simplex_alpha", False))
         inline_cache_cfg = bool(getattr(config, "hep_inline_cache_collab", False))
         if config.head_training_schedule == "binomial":
@@ -1260,7 +1320,10 @@ class PyTorchLocalUpdater:
                     enable_parent_head=True,
                 )
                 if not enable_parent:
-                    lw_r, lw_p = lw_r + lw_p, 0.0
+                    if getattr(config, "hep_proportional_parent_bypass", False):
+                        lw_r, lw_p, lw_l = lw_r + r_skew * lw_p, 0.0, lw_l + (1.0 - r_skew) * lw_p
+                    else:
+                        lw_r, lw_p = lw_r + lw_p, 0.0
             else:
                 lw_r, lw_p, lw_l = self._alloc_steps_binomial(
                     r_skew, total_budget, config.binomial_anchor_min,
@@ -1286,15 +1349,16 @@ class PyTorchLocalUpdater:
                 return head_budgets[key]
             return 1.0 if epoch < int(head_budgets[key]) else 0.0
 
-        # Two-stage high-cardinality schedule:
-        # - Collaborative Stage (first max(1, max_steps - 1) epochs when max_steps == 3, or max_steps - 2 when >= 4):
-        #   Backbone + Root + Parent trained concurrently
-        # - Specialization Stage (remaining epoch(s)):
-        #   Backbone frozen, Local head (+ Parent refinement) trained on frozen features
+        # Two-stage specialization schedule:
+        # Always enabled for inline exact-simplex mode (class-count agnostic),
+        # and for legacy high-cardinality schedules when C >= two_stage_min_classes.
         two_stage = (
-            config.high_cardinality_two_stage
-            and num_classes >= config.two_stage_min_classes
-            and max_steps >= 3
+            (inline_cache_cfg and exact_simplex and max_steps >= 3)
+            or (
+                config.high_cardinality_two_stage
+                and num_classes >= config.two_stage_min_classes
+                and max_steps >= 3
+            )
         )
         spec_epochs = 1 if max_steps <= 3 else 2
         collab_epochs = max(1, max_steps - spec_epochs) if two_stage else max_steps
@@ -1314,31 +1378,32 @@ class PyTorchLocalUpdater:
         alpha_lr_scale = config.ensemble_alpha_lr_scale
         prior_mix = config.prior_mix
 
-        # v3/v4/v5: cached-feature specialization stage & v5 levers
+        # v3/v4/v5/v6: cached-feature specialization stage & surviving levers
         root_loss_mode = str(getattr(config, "hep_root_loss_mode", "ce"))
-        root_rs_alpha = float(getattr(config, "hep_root_rs_alpha", 0.5))
+        root_geom = str(getattr(config, "hep_root_head_geometry", "linear"))
         detach_local_bb = bool(getattr(config, "hep_detach_local_backbone", False))
+        # [EXPERIMENTAL / WIP] Disproven in A/B validation; default False keeps fc2_parent attached
         detach_parent_bb = bool(getattr(config, "hep_detach_parent_backbone", False))
-        root_full_weight = bool(getattr(config, "hep_root_full_weight", False))
-        unscaled_spec = bool(getattr(config, "hep_unscaled_cached_spec", False))
-        local_head_wd = float(getattr(config, "hep_local_head_wd", 1e-4))
-        use_feat_adapter = bool(getattr(config, "hep_feature_adapter", False))
-        feat_adapter_wd = float(getattr(config, "hep_feature_adapter_wd", 1e-2))
 
+        parent_loss_mode = str(getattr(config, "hep_parent_loss_mode", "aclm"))
         root_log_prior = None
-        root_rs_vec = None
+        parent_log_prior = None
         if root_loss_mode == "balanced_softmax" and (class_counts > 0).any():
             root_log_prior = torch.where(
                 class_counts > 0,
                 torch.log(class_counts.clamp(min=1.0)),
                 torch.full_like(class_counts, -1e9),
             ).unsqueeze(0)
-        elif root_loss_mode == "fedrs":
-            root_rs_vec = torch.where(
-                active_mask,
-                torch.ones(num_classes, device=self.device, dtype=torch.float32),
-                torch.full((num_classes,), root_rs_alpha, device=self.device, dtype=torch.float32),
-            ).unsqueeze(0)
+        if parent_loss_mode == "balanced_softmax" and (class_counts > 0).any():
+            parent_log_prior = (
+                root_log_prior
+                if root_log_prior is not None
+                else torch.where(
+                    class_counts > 0,
+                    torch.log(class_counts.clamp(min=1.0)),
+                    torch.full_like(class_counts, -1e9),
+                ).unsqueeze(0)
+            )
 
         norm_logits = bool(getattr(config, "hep_norm_blend_logits", False))
         cache_bn_eval = bool(getattr(config, "hep_cache_bn_eval", True))
@@ -1346,7 +1411,7 @@ class PyTorchLocalUpdater:
         la_tau = float(config.head_logit_adjust_tau) if two_stage else 0.0
         extra_head_epochs = int(config.cached_head_epochs) if two_stage else 0
         use_cache = two_stage and (
-            config.hep_cached_spec or extra_head_epochs > 0 or la_tau > 0.0 or fit_alpha or norm_logits or inline_cache_cfg or use_feat_adapter
+            config.hep_cached_spec or extra_head_epochs > 0 or la_tau > 0.0 or fit_alpha or norm_logits or inline_cache_cfg
         )
         inline_cache = inline_cache_cfg and use_cache
         if inline_cache:
@@ -1370,7 +1435,7 @@ class PyTorchLocalUpdater:
                     backbone_frozen = should_freeze
 
                 if is_collab:
-                    m_root = 1.0 if root_full_weight else _head_mult("root", epoch)
+                    m_root = _head_mult("root", epoch)
                     m_parent = _head_mult("parent", epoch) if enable_parent else 0.0
                     m_local = _head_mult("local", epoch) if exact_simplex else 0.0
                 else:
@@ -1378,7 +1443,7 @@ class PyTorchLocalUpdater:
                     m_parent = 0.0
                     m_local = 1.0
             else:
-                m_root = 1.0 if root_full_weight else _head_mult("root", epoch)
+                m_root = _head_mult("root", epoch)
                 m_parent = _head_mult("parent", epoch) if enable_parent else 0.0
                 m_local = _head_mult("local", epoch)
 
@@ -1392,12 +1457,18 @@ class PyTorchLocalUpdater:
                 if backbone_frozen and hasattr(multi_model, "extract_features"):
                     with torch.no_grad():
                         h = multi_model.extract_features(images)
-                        logits_root = multi_model.fc2_root(h)
-                    logits_parent = multi_model.fc2_parent(h) if (m_parent > 0 or True) else logits_root
+                        logits_root = self.compute_root_logits(h, config, root_head=multi_model.fc2_root)
+                    logits_parent = multi_model.fc2_parent(h)
                     logits_local = multi_model.fc2_local(h)
-                elif capture_inline or detach_local_bb or detach_parent_bb or (dim_capacity < 1.0 and not exact_simplex and hasattr(multi_model, "extract_features")):
+                elif (
+                    capture_inline
+                    or detach_local_bb
+                    or detach_parent_bb
+                    or root_geom != "linear"
+                    or (dim_capacity < 1.0 and not exact_simplex and hasattr(multi_model, "extract_features"))
+                ):
                     h = multi_model.extract_features(images)
-                    logits_root = multi_model.fc2_root(h)
+                    logits_root = self.compute_root_logits(h, config, root_head=multi_model.fc2_root)
                     logits_parent = multi_model.fc2_parent(h.detach() if detach_parent_bb else h)
                     if capture_inline:
                         inline_feats.append(h.detach())
@@ -1416,15 +1487,15 @@ class PyTorchLocalUpdater:
                     z_root = logits_root
                     if root_log_prior is not None and not flip_labels:
                         z_root = z_root + root_log_prior
-                    elif root_rs_vec is not None:
-                        z_root = z_root * root_rs_vec
                     ce_root = self.criterion(z_root, labels)
                 else:
                     ce_root = None
                 
                 ce_parent = None
                 if m_parent > 0:
-                    if config.active_class_loss_mask:
+                    if parent_log_prior is not None and not flip_labels:
+                        ce_parent = self.criterion(logits_parent + parent_log_prior, labels)
+                    elif config.active_class_loss_mask:
                         logits_parent_masked = logits_parent.masked_fill(~active_mask_row, -1e9)
                         ce_parent = self.criterion(logits_parent_masked, labels)
                     else:
@@ -1495,7 +1566,6 @@ class PyTorchLocalUpdater:
                     w_final = prior_mix * w_updated + (1.0 - prior_mix) * pi_prior
                     ensemble_alpha_t = torch.log(w_final + 1e-8)
 
-        feat_adapter_pair = None
         if use_cache:
             # Specialization stage on cached features: backbone frozen,
             # Local head trained for the base spec epoch(s) + extra cached epochs.
@@ -1508,7 +1578,7 @@ class PyTorchLocalUpdater:
                 H, Y = self._cache_features(multi_model, loader, flip_labels, num_classes, bn_eval=cache_bn_eval)
             if H.shape[0] > 0:
                 with torch.no_grad():
-                    R = multi_model.fc2_root(H)
+                    R = self.compute_root_logits(H, config, root_head=multi_model.fc2_root)
                     teacher = F.softmax(R, dim=1)
                 bs = max(1, min(config.local_batch_size, H.shape[0]))
                 mask_row = active_mask_row if config.active_class_loss_mask else None
@@ -1517,38 +1587,16 @@ class PyTorchLocalUpdater:
                     cls_w = None
                 else:
                     adj, cls_w = None, w_cls_eff
-                spec_scale = (
-                    1.0 if unscaled_spec
-                    else (_head_mult("local", n_loop) if exact_simplex else 1.0)
-                )
-                gamma = beta = None
-                feat_adapter_pair = None
-                if use_feat_adapter:
-                    saved_adp = getattr(state, "local_feature_adapter", None)
-                    feat_dim = int(H.shape[1])
-                    if (
-                        isinstance(saved_adp, dict)
-                        and "gamma" in saved_adp
-                        and "beta" in saved_adp
-                        and saved_adp["gamma"].numel() == feat_dim
-                    ):
-                        gamma = saved_adp["gamma"].detach().to(self.device).clone().requires_grad_(True)
-                        beta = saved_adp["beta"].detach().to(self.device).clone().requires_grad_(True)
-                    else:
-                        gamma = torch.ones(feat_dim, dtype=H.dtype, device=self.device, requires_grad=True)
-                        beta = torch.zeros(feat_dim, dtype=H.dtype, device=self.device, requires_grad=True)
-                    feat_adapter_pair = (gamma, beta)
+                spec_scale = _head_mult("local", n_loop) if exact_simplex else 1.0
 
                 if not (inline_cache and spec_scale <= 1e-6):
-                    if inline_cache or use_feat_adapter:
-                        param_groups = [{"params": list(multi_model.fc2_local.parameters()), "weight_decay": local_head_wd}]
-                        if feat_adapter_pair is not None:
-                            param_groups.append({"params": [gamma, beta], "weight_decay": 0.0})
+                    if inline_cache:
                         head_opt = torch.optim.SGD(
-                            param_groups,
+                            multi_model.fc2_local.parameters(),
                             lr=local_lr,
                             momentum=0.9,
                             nesterov=True,
+                            weight_decay=1e-4,
                             foreach=self._use_foreach(),
                         )
                     else:
@@ -1559,14 +1607,12 @@ class PyTorchLocalUpdater:
                         active_mask_row=mask_row, class_weights=cls_w, logit_adjust=adj,
                         teacher_probs=teacher if (do_distill and distill_lambda > 0.0) else None,
                         distill_lambda=distill_lambda, loss_scale=spec_scale,
-                        feature_adapter=feat_adapter_pair, adapter_wd=feat_adapter_wd,
                     )
                 with torch.no_grad():
-                    H_local = H * gamma.detach() + beta.detach() if feat_adapter_pair is not None else H
-                    Lg = multi_model.fc2_local(H_local)
+                    Lg = multi_model.fc2_local(H)
                     if srv_anchor and srv_root_sd is not None and srv_parent_sd is not None:
                         Pg = F.linear(H, srv_parent_sd["weight"], srv_parent_sd.get("bias"))
-                        Rg = F.linear(H, srv_root_sd["weight"], srv_root_sd.get("bias"))
+                        Rg = self.compute_root_logits(H, config, root_sd=srv_root_sd)
                     else:
                         Pg = multi_model.fc2_parent(H)
                         Rg = R
@@ -1593,8 +1639,68 @@ class PyTorchLocalUpdater:
                             dtype=torch.float32,
                             device=self.device,
                         )
+                    Ln_s, Pn_s, Rn_s, Y_s = Ln, Pn, Rn, Y
+                    if bool(getattr(config, "hep_oof_simplex", False)) and init_local_sd is not None and H.shape[0] >= 10:
+                        fork_devices = (
+                            [self.device]
+                            if str(self.device).startswith("cuda") and torch.cuda.is_available()
+                            else []
+                        )
+                        oof_seed = 1009 + int(state.client_id) * 37
+                        with torch.random.fork_rng(devices=fork_devices, enabled=True):
+                            torch.manual_seed(oof_seed)
+                            if fork_devices:
+                                with torch.cuda.device(self.device):
+                                    torch.cuda.manual_seed(oof_seed)
+                            tr_idx, val_idx = self._stratified_train_val_indices(
+                                Y, val_frac=0.2, seed=oof_seed
+                            )
+                            if val_idx.numel() >= 4 and tr_idx.numel() >= 2:
+                                oof_head = copy.deepcopy(multi_model.fc2_local).to(self.device)
+                                oof_head.load_state_dict(init_local_sd)
+                                oof_head.train()
+                                oof_opt = torch.optim.SGD(
+                                    oof_head.parameters(),
+                                    lr=local_lr,
+                                    momentum=0.9,
+                                    nesterov=True,
+                                    weight_decay=1e-4,
+                                    foreach=self._use_foreach(),
+                                )
+                                oof_epochs = n_loop + (
+                                    0 if (inline_cache and spec_scale <= 1e-6) else (spec_epochs + extra_head_epochs)
+                                )
+                                oof_scale = float(spec_scale)
+                                if oof_epochs > 0 and oof_scale > 1e-6:
+                                    bs_oof = max(1, min(config.local_batch_size, int(tr_idx.numel())))
+                                    self._train_head_on_cache(
+                                        oof_head,
+                                        H[tr_idx],
+                                        Y[tr_idx],
+                                        oof_opt,
+                                        epochs=oof_epochs,
+                                        batch_size=bs_oof,
+                                        active_mask_row=mask_row,
+                                        class_weights=cls_w,
+                                        logit_adjust=adj,
+                                        teacher_probs=teacher[tr_idx] if (do_distill and distill_lambda > 0.0) else None,
+                                        distill_lambda=distill_lambda,
+                                        loss_scale=oof_scale,
+                                    )
+                                oof_head.eval()
+                                with torch.no_grad():
+                                    Lg_val = oof_head(H[val_idx])
+                                    if norm_logits:
+                                        std_mask = active_mask if config.active_class_loss_mask else None
+                                        sl_val = self._active_logit_std(Lg_val, std_mask)
+                                        Ln_s = Lg_val / sl_val
+                                    else:
+                                        Ln_s = Lg_val
+                                    Pn_s = Pn[val_idx]
+                                    Rn_s = Rn[val_idx]
+                                    Y_s = Y[val_idx]
                     w_exact = self._solve_exact_nll_simplex(
-                        Ln, Pn, Rn, Y, mask_row, parent_on=enable_parent, prior=simplex_prior
+                        Ln_s, Pn_s, Rn_s, Y_s, mask_row, parent_on=enable_parent, prior=simplex_prior
                     )
                     ensemble_alpha_t = torch.log(w_exact.clamp(min=1e-8))
                 elif fit_alpha:
@@ -1626,13 +1732,6 @@ class PyTorchLocalUpdater:
         state.weights = full_vec
         state.parent_head_state = {k: v.clone() for k, v in multi_model.fc2_parent.state_dict().items()}
         state.local_head_state = {k: v.clone() for k, v in multi_model.fc2_local.state_dict().items()}
-        if use_cache and H.shape[0] > 0 and feat_adapter_pair is not None:
-            state.local_feature_adapter = {
-                "gamma": feat_adapter_pair[0].detach().cpu().clone(),
-                "beta": feat_adapter_pair[1].detach().cpu().clone(),
-            }
-        else:
-            state.local_feature_adapter = None
         if config.hep_slim_state:
             # L2: shared-backbone evaluation/aggregation only need `weights` + head states.
             state.parent_weights = None

@@ -9,7 +9,17 @@ class CentralizedEngine(BaseEngine):
         self.server_weights = self.clients_state[0].weights.clone()
         
     def run_round(self, round_num: int):
-        target_clients = self.topology.get_server_connected_clients()
+        all_clients = self.topology.get_server_connected_clients()
+        holdout = getattr(self, "holdout_clients", set())
+        eligible = [c for c in all_clients if c not in holdout]
+        if not eligible:
+            eligible = list(all_clients)
+        fraction = float(getattr(self.config.clients, "participation_fraction", 1.0))
+        if fraction < 1.0 and len(eligible) > 1:
+            k = max(1, int(round(fraction * len(eligible))))
+            target_clients = sorted(self.rng.choice(eligible, size=k, replace=False).tolist())
+        else:
+            target_clients = eligible
         
         # Download
         for client_id in target_clients:
@@ -30,6 +40,9 @@ class CentralizedEngine(BaseEngine):
                 rng=self.local_rng,
                 current_lr=current_lr
             )
+            updated_state.participation_count = (
+                getattr(self.clients_state[client_id], "participation_count", 0) + 1
+            )
             self.clients_state[client_id] = updated_state
             updated_states.append(updated_state)
             
@@ -49,7 +62,7 @@ class CentralizedEngine(BaseEngine):
             self.metrics.log_round({
                 "round": round_num,
                 "participating_clients": len(target_clients),
-                "total_clients_targeted": len(target_clients),
+                "total_clients_targeted": len(all_clients),
                 "evaluated": False,
             })
             return
@@ -61,7 +74,7 @@ class CentralizedEngine(BaseEngine):
             "test_accuracy": acc,
             "test_loss": test_loss,
             "participating_clients": len(target_clients),
-            "total_clients_targeted": len(target_clients),
+            "total_clients_targeted": len(all_clients),
             "evaluated": True,
         }
         
@@ -80,6 +93,9 @@ class CentralizedEngine(BaseEngine):
         round_data["ensemble_test_loss"] = ens_loss
         round_data["open_test_accuracy"] = float(getattr(self, "_last_open_acc", ens_acc))
         round_data["closed_test_accuracy"] = float(getattr(self, "_last_closed_acc", ens_acc))
+        round_data.update(
+            self._compute_holdout_metrics(getattr(self, "_last_per_client_open_accuracy", {}))
+        )
 
         # Final-round fairness artifact
         if round_num == self.config.num_rounds and getattr(self, "_last_per_client_accuracy", None):

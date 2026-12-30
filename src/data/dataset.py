@@ -225,7 +225,8 @@ def _is_valid_dataset_dir(path: str, dataset_name: str) -> bool:
     if not path or not os.path.isdir(path):
         return False
     try:
-        files = set(os.listdir(path))
+        files = {f for f in os.listdir(path) if os.path.isfile(os.path.join(path, f))}
+        entries = set(os.listdir(path))
     except OSError:
         return False
     if dataset_name == "cifar100":
@@ -233,7 +234,7 @@ def _is_valid_dataset_dir(path: str, dataset_name: str) -> bool:
     elif dataset_name == "cifar10":
         return {"data_batch_1", "test_batch"}.issubset(files) or {"batches.meta", "data_batch_1"}.issubset(files)
     elif dataset_name in ("femnist", "emnist"):
-        return any("byclass" in f.lower() or "emnist" in f.lower() for f in files) or "EMNIST" in files
+        return any("byclass" in f.lower() or "emnist" in f.lower() for f in entries) or "EMNIST" in entries
     return False
 
 
@@ -296,9 +297,12 @@ def _auto_link_dataset(data_dir: str, dataset_name: str) -> bool:
         if not os.path.exists(candidate_root):
             continue
         for root, dirs, files in os.walk(candidate_root, followlinks=True):
-            # Limit depth to avoid traversing deep unrelated directories
-            rel_depth = root[len(candidate_root):].count(os.sep)
-            if rel_depth > 4:
+            dirs[:] = [d for d in dirs if d not in ("__pycache__", ".git", ".ipynb_checkpoints")]
+            # Limit depth to avoid traversing deep unrelated directories, while allowing
+            # /kaggle/input/datasets/<user>/<slug>/cifar-100-python/cifar-100-python
+            rel_depth = os.path.relpath(root, candidate_root).count(os.sep)
+            if rel_depth > 7:
+                dirs[:] = []
                 continue
 
             # Case 1: The current directory itself directly contains the dataset files
@@ -564,6 +568,159 @@ def partition_data(dataset, num_clients, non_iid=True, alpha=0.5, seed=42):
                 client_indices[client_idx].extend(splits[client_idx].tolist())
                 
         return client_indices
+
+def partition_data_clustered(
+    dataset,
+    num_clients: int,
+    num_communities: int = 5,
+    intra_alpha: float = 0.3,
+    mode: str = "clustered_balanced",
+    community_overlap: float = 0.0,
+    outlier_fraction: float = 0.0,
+    seed: int = 42,
+):
+    """Partition data across clients with latent community structure.
+
+    Uses a dedicated ``rng_struct`` seeded solely by ``seed`` to build client-to-community,
+    community-to-class, and ``[num_classes, num_clients]`` allocation proportions before
+    touching sample indices, so calling this on train and test splits with the same ``seed``
+    aligns each client's label support across train and test.
+
+    Returns ``(client_indices, client_communities)`` where outliers have community ``-1``.
+    """
+    labels = _get_labels(dataset)
+    if labels is None:
+        labels = np.array([dataset[i][1] for i in range(len(dataset))])
+    if isinstance(labels, torch.Tensor):
+        labels = labels.cpu().numpy()
+
+    unique_labels = np.unique(labels)
+    num_classes = len(unique_labels)
+    num_clients = int(num_clients)
+    rng_struct = np.random.RandomState(int(seed))
+
+    g_cnt = max(2, min(int(num_communities), max(2, num_clients // 2)))
+    if mode == "clustered_uneven" and outlier_fraction > 0.0:
+        max_outliers = max(0, num_clients - 2 * g_cnt)
+        n_outliers = min(max_outliers, max(0, int(round(num_clients * float(outlier_fraction)))))
+    else:
+        n_outliers = 0
+    n_comm_clients = num_clients - n_outliers
+
+    # Assign clients to communities
+    client_communities = {}
+    comm_clients = [[] for _ in range(g_cnt)]
+    if mode == "clustered_uneven":
+        raw = np.linspace(2.0, 0.8, g_cnt)
+        sizes = np.maximum(2, np.floor(raw / raw.sum() * n_comm_clients).astype(int))
+        while sizes.sum() > n_comm_clients:
+            idx_max = int(np.argmax(sizes))
+            if sizes[idx_max] > 2:
+                sizes[idx_max] -= 1
+            else:
+                break
+        if sizes.sum() < n_comm_clients:
+            sizes[0] += n_comm_clients - int(sizes.sum())
+    else:
+        base_sz = n_comm_clients // g_cnt
+        rem = n_comm_clients % g_cnt
+        sizes = np.array([base_sz + (1 if g < rem else 0) for g in range(g_cnt)], dtype=int)
+
+    cursor = 0
+    for g in range(g_cnt):
+        for _ in range(int(sizes[g])):
+            if cursor < n_comm_clients:
+                client_communities[cursor] = g
+                comm_clients[g].append(cursor)
+                cursor += 1
+    outlier_clients = list(range(n_comm_clients, num_clients))
+    for cid in outlier_clients:
+        client_communities[cid] = -1
+
+    # Assign classes to communities
+    perm_cls = rng_struct.permutation(num_classes)
+    eff_overlap = max(float(community_overlap), 0.2 if mode == "clustered_overlap" else 0.0)
+    if mode == "clustered_overlap" or float(community_overlap) > 0.0:
+        n_shared = max(1, min(num_classes - g_cnt, int(round(num_classes * eff_overlap)))) if num_classes > g_cnt else 0
+    else:
+        n_shared = 0
+
+    shared_cls = perm_cls[:n_shared]
+    private_cls = perm_cls[n_shared:]
+    class_owners = {int(c_idx): [] for c_idx in range(num_classes)}
+    for c_idx in shared_cls:
+        class_owners[int(c_idx)] = list(range(g_cnt))
+    priv_blocks = np.array_split(private_cls, g_cnt)
+    for g, blk in enumerate(priv_blocks):
+        for c_idx in blk:
+            class_owners[int(c_idx)].append(g)
+
+    # Build [num_classes, num_clients] proportion matrix deterministically
+    proportions = np.zeros((num_classes, num_clients), dtype=np.float64)
+    outlier_share = float(len(outlier_clients)) / float(max(1, num_clients)) if outlier_clients else 0.0
+    for c_idx in range(num_classes):
+        owners = class_owners[c_idx]
+        comm_eligible = []
+        for g in owners:
+            comm_eligible.extend(comm_clients[g])
+        if comm_eligible:
+            w_comm = rng_struct.dirichlet(float(intra_alpha) * np.ones(len(comm_eligible)))
+            scale_comm = 1.0 - outlier_share if outlier_clients else 1.0
+            for cid, wt in zip(comm_eligible, w_comm):
+                proportions[c_idx, cid] = scale_comm * float(wt)
+        if outlier_clients:
+            w_out = rng_struct.dirichlet(0.1 * np.ones(len(outlier_clients)))
+            scale_out = outlier_share if comm_eligible else 1.0
+            for cid, wt in zip(outlier_clients, w_out):
+                proportions[c_idx, cid] = scale_out * float(wt)
+
+    # Split actual sample indices using a separate RNG so struct stays train/test aligned
+    rng_split = np.random.RandomState(int(seed) + 17)
+    class_indices = {c: np.where(labels == c)[0] for c in unique_labels}
+    client_indices = {i: [] for i in range(num_clients)}
+
+    for class_idx, label_val in enumerate(unique_labels):
+        idxs = class_indices[label_val].copy()
+        rng_split.shuffle(idxs)
+        p_row = proportions[class_idx]
+        eligible = np.where(p_row > 0.0)[0]
+        if len(eligible) == 0:
+            eligible = np.arange(num_clients)
+            p_norm = np.ones(num_clients, dtype=np.float64) / float(num_clients)
+        else:
+            p_norm = p_row[eligible] / float(p_row[eligible].sum())
+
+        split_counts_elig = np.floor(p_norm * len(idxs)).astype(int)
+        leftover = len(idxs) - int(split_counts_elig.sum())
+        if leftover > 0:
+            # Round-robin strictly among positive-probability eligible clients
+            order = np.argsort(-p_norm)
+            for k in range(leftover):
+                split_counts_elig[int(order[k % len(eligible)])] += 1
+
+        pos = 0
+        for cid, cnt in zip(eligible.tolist(), split_counts_elig.tolist()):
+            if cnt > 0:
+                client_indices[cid].extend(idxs[pos : pos + cnt].tolist())
+                pos += cnt
+
+    # Guarantee every client gets at least 1 sample when dataset is large enough
+    if len(dataset) >= num_clients:
+        empty = [cid for cid, idxs in client_indices.items() if len(idxs) == 0]
+        for cid in empty:
+            g = client_communities[cid]
+            donors = [
+                d for d in (comm_clients[g] if g >= 0 else list(range(num_clients)))
+                if len(client_indices[d]) > 1
+            ]
+            if not donors:
+                donors = [d for d in range(num_clients) if len(client_indices[d]) > 1]
+            if donors:
+                donor = max(donors, key=lambda d: len(client_indices[d]))
+                client_indices[cid].append(client_indices[donor].pop())
+
+    return client_indices, client_communities
+
 
 def partition_data_non_iid(dataset, num_clients, alpha=0.5, seed=42):
     """Legacy wrapper for backward compatibility."""

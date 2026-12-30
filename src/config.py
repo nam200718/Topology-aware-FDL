@@ -172,17 +172,33 @@ class ClientConfig(BaseModel):
     hep_map_simplex_prior: bool = False
     hep_root_head_clustering: bool = False
     # FedHEP v5 opt-in performance levers (all default to v4-compatible behavior)
-    hep_root_loss_mode: Literal["ce", "balanced_softmax", "fedrs"] = "ce"
-    hep_root_rs_alpha: float = 0.5
+    hep_root_loss_mode: Literal["ce", "balanced_softmax"] = "ce"
     hep_detach_local_backbone: bool = False
+    # [EXPERIMENTAL / WIP] Opt-in A/B flag (disproven in 50k/12k checks; keep False by default)
     hep_detach_parent_backbone: bool = False
-    hep_root_full_weight: bool = False
-    hep_unscaled_cached_spec: bool = False
-    hep_local_head_wd: float = 1e-4
-    hep_feature_adapter: bool = False
-    hep_feature_adapter_wd: float = 1e-2
-    hep_post_agg_calibrate: bool = False
-    hep_post_agg_head_epochs: int = 3
+    # FedHEP v6-P1 opt-in performance levers (all default to v5.1-compatible behavior)
+    hep_dynamic_clustering_mode: Literal["fixed", "auto_k", "modularity", "soft_graph"] = "fixed"
+    hep_cluster_signal_mode: Literal["full", "row_profile"] = "full"
+    hep_cluster_linkage: Literal["average", "complete", "ward"] = "average"
+    hep_dynamic_k_max: int = 0
+    hep_dynamic_min_cluster_size: int = 2
+    hep_per_client_parent_gate: bool = False
+    hep_recluster_post_agg: bool = False
+    hep_soft_graph_temp: float = 0.25
+    hep_soft_graph_min_sim: float = 0.0
+    hep_parent_loss_mode: Literal["aclm", "balanced_softmax"] = "aclm"
+    hep_parent_row_agg: bool = False
+    hep_oof_simplex: bool = False
+    # FedHEP v6-P2 opt-in performance levers (0.0/-1.0 = parameter-free auto)
+    hep_server_momentum: float = 0.0
+    hep_root_head_geometry: Literal["linear", "cosine"] = "linear"
+    hep_root_cosine_scale: float = 0.0
+    # FedHEP v6.2 opt-in dynamic clustering & bypass levers (all default to backward-compatible values)
+    hep_proportional_parent_bypass: bool = False
+    hep_cluster_strip_decay: bool = False
+    hep_cluster_hysteresis: float = 0.0
+    hep_soft_graph_adaptive: bool = False
+    hep_warm_start_parent: bool = False
     # Mask unobserved classes at inference time during personalized client evaluation
     active_class_inference_mask: bool = True
     # Mask unobserved classes on Local & Parent heads during training
@@ -209,9 +225,13 @@ class ClientConfig(BaseModel):
     # --- Partial participation fairness (S-AFR) ---
     # Fraction of clients sampled per round (1.0 = full participation, legacy).
     participation_fraction: float = 1.0
+    # Fraction of clients held out from all training rounds for zero-shot cold-start eval.
+    holdout_client_fraction: float = 0.0
     # Staleness-aware fallback routing: fade local/parent blend weight toward
     # the root head for clients not sampled recently (exp decay).
     s_afr_enabled: bool = False
+    # [EXPERIMENTAL / WIP - untested] If True, S-AFR routes never-seen clients to Root while disabling staleness fading for seen clients.
+    s_afr_unseen_only: bool = False
     # Staleness (rounds) beyond which fade begins.
     s_afr_staleness_window: int = 4
     # Exponential decay constant for the staleness fade.
@@ -231,6 +251,12 @@ class NonIIDConfig(BaseModel):
     # The Dirichlet distribution concentration parameter.
     # Smaller value = more non-IID.
     alpha: float = 0.5
+    # Partitioning mode: standard symmetric Dirichlet or latent community-structured regimes
+    partition_mode: Literal["dirichlet", "clustered_balanced", "clustered_uneven", "clustered_overlap"] = "dirichlet"
+    num_communities: int = 5
+    intra_alpha: float = 0.3
+    community_overlap: float = 0.0
+    outlier_fraction: float = 0.0
 
 class SimulationConfig(BaseModel):
     experiment_name: str = "baseline_run"
