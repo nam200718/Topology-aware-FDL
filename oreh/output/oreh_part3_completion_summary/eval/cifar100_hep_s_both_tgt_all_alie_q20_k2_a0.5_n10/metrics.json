@@ -1,0 +1,226 @@
+[
+    {
+        "round": 1,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 2,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 3,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 4,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 5,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 6,
+        "test_accuracy": 23.366666666666667,
+        "test_loss": 3.109380940755208,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": true,
+        "honest_trust_score": 0.9736673038329432,
+        "ensemble_test_accuracy": 26.833333333333332,
+        "ensemble_test_loss": 3.228810017903646,
+        "personalized_test_acc": 26.833333333333332
+    },
+    {
+        "round": 7,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 8,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 9,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 10,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 11,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 12,
+        "test_accuracy": 34.53333333333333,
+        "test_loss": 2.521698486328125,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": true,
+        "honest_trust_score": 0.9646004274369743,
+        "ensemble_test_accuracy": 38.43333333333334,
+        "ensemble_test_loss": 2.591166687011719,
+        "personalized_test_acc": 38.43333333333334
+    },
+    {
+        "round": 13,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 14,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 15,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 16,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 17,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 18,
+        "test_accuracy": 40.56666666666667,
+        "test_loss": 2.319518147786458,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": true,
+        "honest_trust_score": 0.9627613090090531,
+        "ensemble_test_accuracy": 44.46666666666667,
+        "ensemble_test_loss": 2.344638692220052,
+        "personalized_test_acc": 44.46666666666667
+    },
+    {
+        "round": 19,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 20,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 21,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 22,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 23,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 24,
+        "test_accuracy": 42.333333333333336,
+        "test_loss": 2.312461588541667,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": true,
+        "honest_trust_score": 0.966097791386756,
+        "ensemble_test_accuracy": 48.56666666666667,
+        "ensemble_test_loss": 2.139725555419922,
+        "personalized_test_acc": 48.56666666666667
+    },
+    {
+        "round": 25,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 26,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 27,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 28,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 29,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": false
+    },
+    {
+        "round": 30,
+        "test_accuracy": 42.233333333333334,
+        "test_loss": 2.3396548665364585,
+        "participating_clients": 10,
+        "total_clients_targeted": 10,
+        "evaluated": true,
+        "honest_trust_score": 0.9663031910221628,
+        "ensemble_test_accuracy": 49.1,
+        "ensemble_test_loss": 2.0718123881022135,
+        "personalized_test_acc": 49.1,
+        "bottom10_fairness": 41.42480211081794,
+        "bottom_10_acc": 41.42480211081794,
+        "per_client_accuracy": {
+            "0": 44.086,
+            "1": 46.2406,
+            "2": 41.4248,
+            "3": 50.0,
+            "4": 51.1111,
+            "5": 58.3643,
+            "6": 54.4484,
+            "7": 51.9164,
+            "8": 50.3497,
+            "9": 47.4265
+        }
+    }
+]

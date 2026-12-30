@@ -1,0 +1,519 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\DeclareUnicodeCharacter{2212}{\ensuremath{-}}
+\DeclareUnicodeCharacter{2013}{--}
+\DeclareUnicodeCharacter{2014}{---}
+\DeclareUnicodeCharacter{2019}{'}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{titlesec}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{bm}
+
+% Robust statistical operators
+\DeclareMathOperator{\Med}{Med}
+\DeclareMathOperator{\MAD}{MAD}
+\DeclareMathOperator{\sign}{sign}
+\DeclareMathOperator{\BetaDist}{Beta}
+
+\usepackage{array}
+\usepackage{float}
+\usepackage{mathptmx}   % Times New Roman font
+\usepackage{setspace}   % Double spacing
+\usepackage{subcaption}
+\usepackage{etoolbox}
+\usepackage{url}
+\def\UrlBreaks{\do\/\do\a\do\b\do\c\do\d\do\e\do\f\do\g\do\h\do\i\do\j\do\k\do\l\do\m\do\n\do\o\do\p\do\q\do\r\do\s\do\t\do\u\do\v\do\w\do\x\do\y\do\z\do\0\do\1\do\2\do\3\do\4\do\5\do\6\do\7\do\8\do\9\do\=\do\/\do\?\do\_\do\-}
+\usepackage[colorlinks=true, linkcolor=black, urlcolor=blue, citecolor=blue]{hyperref}
+
+% Tighten itemize spacing globally
+\apptocmd{\itemize}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{0pt}\setlength{\partopsep}{0pt}}{}{}
+
+% Formatting section titles matching sample
+\renewcommand{\thesection}{\Roman{section}}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.8em}{}
+\titlespacing*{\section}{0pt}{0.15ex plus 0.05ex minus .05ex}{0.05ex plus .05ex}
+
+\begin{document}
+\doublespacing
+
+\noindent
+\includegraphics[width=0.25\textwidth]{vinuni_logo.png}
+\vspace{-1.5em}
+
+\begin{center}
+    {\Large \textbf{MIDTERM REPORT}} \\
+    \vspace{0.05em}
+    {\large Undergraduate Research Opportunities Program 2 (UROP2010)}
+\end{center}
+
+\vspace{-0.3em}
+
+\noindent
+\begin{singlespace}
+\renewcommand{\arraystretch}{0.92}
+\begin{tabularx}{\linewidth}{|X|X|}
+\hline
+\textbf{Student name:} Nguyen Chu Hung Anh & \textbf{Date:} 13/11/2026 \\
+\hline
+\textbf{Student ID:} V202502224 & \textbf{Year:} 2 \\
+\hline
+\textbf{College:} CECS & \textbf{Program:} Computer Science \\
+\hline
+\multicolumn{2}{|l|}{\textbf{Faculty supervisor name:} Dr. Leandro Macrolino} \\
+\hline
+\multicolumn{2}{|p{\dimexpr\linewidth-2\tabcolsep-2\arrayrulewidth}|}{\textbf{Research Project Title:} Robust Federated Learning} \\
+\hline
+\end{tabularx}
+\end{singlespace}
+
+\vspace{-0.3em}
+
+\section{Project Overview (20 points)}
+
+The objective of my research is to audit and improve the defense mechanism of Federated Hierarchical Ensemble Personalization (FedHEP): exposing vulnerabilities through adversarial stress testing, diagnosing failure causes, and formulating a robust defense layer. FedHEP employs a single-backbone framework with global, cluster, and local classifier heads. The base architecture and peer-clustering algorithms represent my teammate's work; my individual contribution focuses mainly on auditing and redesigning the defense layer.
+\begin{itemize}
+    \item \textbf{Context \& Relevance:} Federated Learning (FL) trains models across $N$ distributed clients without centralizing data, but suffers from non-IID client drift (governed by Dirichlet concentration $\alpha$) and Byzantine poisoning by malicious clients (attacker fraction $q$). Euclidean aggregators (Multi-Krum \cite{blanchard2017machine}) and coordinate-wise estimators (Coordinate Median, Trimmed Mean \cite{yin2018byzantine}) fail to balance non-IID heterogeneity with subtle adversarial drift. FedHEP combines global coordination with clustering across $K$ clusters, creating an open challenge: stealthy adversaries such as A Little Is Enough (ALIE) \cite{baruch2019little} and Inner Product Manipulation (IPM) \cite{xie2020fall} mimic benign updates to evade Scaled Cosine Consensus Filtering (SCCF). My work examines the multi-tier defense submitted to AAMAS 2027 \cite{fedhep2027}.
+    \item \textbf{Specific Objectives:} My research pursues four objectives: (1) Audit the defense against adaptive vectors (ALIE, IPM, Adaptive Cosine, Delayed Onset), majority regimes ($q \le 0.7$), and robust baselines; (2) Diagnose failure causes: cosine blindspots under IPM, trust inversion under ALIE, and consensus breakdown at $q = 0.3\text{--}0.4$; (3) Evaluate clustering invariance and test my initial $K_{\text{opt}}$ hypothesis; and (4) Formulate an improved defense combining coordinate-subspace filtering, Bayesian soft trust, and representation isolation.
+    \item \textbf{Significance \& Impact:} FedHEP is targeted for edge deployments, yet its robustness lacked comparisons against adaptive attacks and fairly tuned baselines. My audit uncovers concrete boundaries: under IPM, Coordinate Median (35.10\%) outperforms FedHEP (31.78\%) at $q = 0.2$; empirical consensus breaks at $q = 0.3\text{--}0.4$ rather than 0.5; and Temporal Trust Tracking (TTT) provides no accuracy benefit ($-0.31\text{ pp}$) while adding $+21.4\%$ defense latency overhead. Looking forward, resolving these vulnerabilities through principled robust aggregation and representation isolation will provide an empirically grounded blueprint for secure hierarchical federated learning in hostile edge environments.
+\end{itemize}   
+
+\noindent The research spans two phases: preparation of the AAMAS 2027 submission (late September -- early October), followed by post-submission adversarial auditing and defense redesign.
+
+\section{Progress Update (50 points)}
+
+\noindent\textbf{Experimental Campaign Taxonomy:} Across 395 verified experimental runs (345 post-midterm + 50 exploratory runs), evaluations are structured into seven standardized campaigns.\footnote{For repository traceability, experimental codes map to descriptive titles as follows: Study A $\to$ Cluster-count sweep; Clustering Sanity $\to$ Static vs. dynamic clustering check; Study D $\to$ TTT ablation; Study C + P1a $\to$ Five-attack benchmark with robust baselines; Study B + P1b $\to$ Majority-attacker stress test; Study P2 $\to$ Cluster-ratio sensitivity under attack; Study P3 $\to$ Third-seed validation at the breakdown boundary; Ideas 1/2/3 $\to$ Defense-scope ablation / ALIE baseline comparison / Cluster-count pilot.} Tasks 1 and 5 are summarized briefly, while diagnostic Tasks 2, 3, and 4 are analyzed in depth.
+
+\vspace{0.1em}
+\noindent\textbf{Task 1: AAMAS 2027 Submission and Exploratory Scoping Suites}
+\begin{itemize}
+    \item \textbf{Significance:} Established the baseline multi-tier defense for FedHEP and provided exploratory scoping benchmarks that grounded subsequent adversarial stress tests.
+    \item \textbf{Objectives \& Scope:} Co-authored and formatted the multi-tier defense architecture (SCCF, Adaptive Backbone Norm-Bounding, TTT) for the manuscript submitted to AAMAS 2027. Executed an exploratory 50-run CIFAR-100 suite evaluating defense scopes across hierarchical tiers, ALIE evasion ($q \le 0.4$), and cluster sensitivity ($K \le 8$).
+    \item \textbf{Findings \& Academic Reflection:} Defense-scope sweeps (Table~\ref{tab:idea1_scope}) showed root-level filtering provides the primary defense against all-tier Sign-Flip (global-only achieves 36.38\% vs. 37.63\% bi-level), while cluster-only filtering degrades below no defense (20.94\% vs. 25.57\%). Under ALIE ($q=0.2$), accuracy was flat across scopes ($\sim 42\%$), which telemetry confirmed was evasion. Co-authoring gave valuable experience in formal drafting, LaTeX formatting, and layout budgets; observing ALIE evasion shifted my mindset toward rigorous auditing rather than confirmation bias.
+    \item \textbf{Challenge $\to$ Solution:} Simulating multi-tier filtering across exploratory configurations created high latency $\to$ Implemented vectorized pairwise cosine filtering operations, accelerating sweep turnaround.
+\end{itemize}
+
+\vspace{0.1em}
+\noindent\textbf{Task 2: Clean Topology Invariance and Cluster Scaling Audits}
+\begin{itemize}
+    \item \textbf{Significance:} Evaluated whether topological peer clustering confers architectural robustness or whether performance gains represent artifacts of client sampling and data partitioning.
+    \item \textbf{Objectives \& Scope:} Audited clustering claims across 77 runs: clean cluster sweeps ($K \in \{1\dots 15\}$, 63 runs, 3 seeds) under non-IID Dirichlet distributions ($\alpha \in \{0.05, 0.1, 0.5\}$); static vs. dynamic clustering checks (2 runs); and tests of my post-submission $K_{\text{opt}} \approx 20\text{--}25\%\,N$ hypothesis under ALIE ($q=0.2$, $N \in \{10, 15, 20\}$, 12 runs).
+    \item \textbf{Accomplishments, Findings \& Reflection:} Clean accuracy was strictly invariant to cluster count $K$ ($\le 1.02\text{ pp}$ spread across $K=1\dots 15$), while latency grew linearly ($+5\text{ ms/round}$), confirming over-clustering adds overhead without accuracy gains (Appendix~B). Dynamic clustering yielded marginal gain ($+0.40\text{ pp}$ on one seed), suggesting static assignment is sufficient. My $K_{\text{opt}}$ hypothesis showed no detectable effect under ALIE: accuracy remained flat across cluster ratios ($K/N \in [13.3\%, 30\%]$, Table~\ref{tab:study_p2_k}). The cross-$N$ decline was likely confounded by fixed total training samples ($\texttt{train\_subset}=10{,}000$), halving client budgets from 1,000 ($N=10$) to 500 ($N=20$), with $N=15$ receiving $\sim 667$. The reported $-8.19\text{ pp}$ penalty for $K=1$ was not reproduced in my setup, demonstrating the need to decouple population scaling from per-client data allocations.
+    \item \textbf{Challenge $\to$ Solution:} Population scaling was confounded with local dataset sizes under fixed global budgets $\to$ Identified the sample-size confound across $N$ and formulated controls for per-client data budgets in subsnequent designs.
+\end{itemize}
+
+\vspace{0.1em}
+\noindent\textbf{Task 3: Adversarial Vulnerability Profiling: Five-Attack Benchmark and TTT Ablation}
+\begin{itemize}
+    \item \textbf{Significance:} Identified algorithmic vulnerabilities of FedHEP's cosine filtering and temporal trust scoring under sophisticated, variance-bounded and orthogonal Byzantine attacks.
+    \item \textbf{Objectives \& Scope:} Profiled defense mechanics across 106 runs: TTT ablation (16 runs isolating Temporal Trust Tracking under Sign-Flip and ALIE, $q \in \{0.2, 0.3\}$); and the five-attack benchmark (90 runs testing FedHEP against 5 Byzantine vectors alongside Coordinate Median and Multi-Krum across 3 seeds).
+    \item \textbf{Accomplishments, Findings \& Reflection:} TTT provided no accuracy benefit ($-0.31\text{ pp}$) while adding $+21.4\%$ defense latency overhead (Table~\ref{tab:study_d_ttt}). Diagnostic telemetry (single seed 42 at $q=0.3$) revealed trust inversion under ALIE: attackers maintained $\bar{T}_b = 1.0$ while honest clients dropped to $0.5757$, disabling static thresholding ($\tau = 0.25$). FedHEP achieved superior accuracy on 4 of 5 attacks at $q=0.2$ (Table~\ref{tab:study_c_attacks}), but Coordinate Median outperformed it under IPM by 3--5 pp over 3 seeds (35.10\% vs. 31.78\% at $q=0.2$; 27.03\% vs. 21.99\% at $q=0.3$), exposing a vulnerability to coordinate-orthogonal perturbations. Multi-Krum's low clean score (23.67\%) is likely an artifact of $m=3$ sparsity, inflating comparative margins; re-evaluating with $m = n - f$ is a planned next step.
+    \item \textbf{Challenge $\to$ Solution:} A routing defect in the comparison runner script caused inconsistent baseline execution $\to$ Re-engineered dispatch logic into a unified canonical dispatcher, ensuring strictly uniform evaluation.
+\end{itemize}
+
+\vspace{0.1em}
+\noindent\textbf{Task 4: Majority-Attacker Breakdown Limits and Phase Transitions}
+\begin{itemize}
+    \item \textbf{Significance:} Established the true empirical breakdown threshold of hierarchical federated aggregation under high adversary density, challenging theoretical majority limits.
+    \item \textbf{Objectives \& Scope:} Evaluated Byzantine breakdown across $q \in [0.0, 0.7]$ over 162 runs: majority stress tests (150 runs across FedHEP, FedAvg, Ditto \cite{li2021ditto}, Multi-Krum \cite{blanchard2017machine}, and Trimmed Mean $\beta=0.20$); and boundary validation (12 runs evaluating a third seed, seed 7, at $q \in \{0.3, 0.4\}$).
+    \item \textbf{Accomplishments, Findings \& Reflection:} Consensus in FedHEP collapses empirically at $q = 0.3\text{--}0.4$, below theoretical 0.5 (Table 5). Under ALIE, while seed ranges overlap at $q=0.3$ (FedHEP 20.09--44.35\%, Ditto 29.18--42.08\%), Ditto establishes a decisive margin at $q \ge 0.4$ (25.72\% vs. 15.31\% at $q=0.4$; 25.90\% vs. 13.74\% at $q=0.5$). Third-seed validation highlighted high variance in FedHEP at $q=0.3$, whereas Ditto remained stable. I hypothesize poisoned consensus leaks into the shared backbone, while Ditto's bi-level optimization insulates private heads; I will test this via representation isolation in Task 5.
+    \item \textbf{Challenge $\to$ Solution:} A CSV logging shift occurred from omitted baseline header fields $\to$ Developed automated schema verification scripts to realign multi-seed tables without data loss.
+\end{itemize}
+
+\vspace{0.1em}
+\noindent\textbf{Task 5: Defense Redesign: Orthogonal-Residual Bayesian Soft-Trust (OR-BST)}
+\begin{itemize}
+    \item \textbf{Significance:} Translates empirical failure diagnoses into a principled defense layer designed to restore robustness under adaptive Byzantine attacks without discarding non-IID clients.
+    \item \textbf{Architectural Formulation:} OR-BST operates on backbone updates $\mathbf{g}_{i,\text{rep}}^{(t)}$ across five stages: (1) \textit{Coordinate Anchor}: median $\bm{\mu}_{\text{med}}^{(t)}$ \cite{yin2018byzantine} and MAD $\bm{\sigma}_{\text{MAD}}^{(t)}$ \cite{rousseeuw1993alternatives} on momentum ($\gamma_m = 0.9$); (2) \textit{Multi-Signal Scoring}: projection deficit bounding IPM \cite{xie2020fall}, JL spectral energy \cite{dasgupta2003elementary}, and kurtosis discounting countering ALIE \cite{baruch2019little}; (3) \textit{Bayesian Soft Trust}: Beta posteriors \cite{josang2002beta} with LCB scoring $T_i^{(t)} \ge T_{\min}$; (4) \textit{Trust-Modulated Centered Clipping} \cite{karimireddy2021learning} bounding perturbation to $\mathcal{O}((T_i^{(t)})^2 \tau_c^{(t)})$; and (5) \textit{Dispersion-Aware Aggregation}: Weiszfeld Geometric Median \cite{pillutla2022robust} with proximal anchoring.
+    \item \textbf{Status \& Roadmap:} Algorithmic formulation and initial design are completed; implementation, hyperparameter calibration, and empirical benchmarking on CIFAR-100 are planned for the final period (Appendix~E).
+    \item \textbf{Challenge $\to$ Solution:} Mitigating subtle attacks without non-IID penalty $\to$ Designed scoring combining projection deficit, spectral energy, and kurtosis discounting.
+\end{itemize}
+
+\clearpage
+\section{Self-Evaluation (30 points)}
+
+{\small (1-Unsatisfactory performance; 2-Below expectation; 3-Average performance; 4-Good performance; 5-Excellent performance)}
+
+\vspace{-0.6em}
+\begin{singlespace}
+\renewcommand{\arraystretch}{0.75}
+{\footnotesize
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{5.4cm}|c|c|c|c|c|X|}
+\hline
+\textbf{Criteria} & \textbf{1} & \textbf{2} & \textbf{3} & \textbf{4} & \textbf{5} & \textbf{Comment} \\
+\hline
+1 - Professionalism maintained throughout & & & & & \checkmark & Actively contributed to discussions, attended team meetings punctually, and communicated progress transparently. \\
+\hline
+2 - Completed tasks with timeliness and quality & & & & \checkmark & & Completed the AAMAS submission on schedule and executed rigorous empirical audits to diagnose architecture limits. \\
+\hline
+3 - Analytical and critical thinking skills & & & & & \checkmark & Diagnosed empirical TTT trust inversion under ALIE, identified the IPM cosine blindspot, and evaluated the $K_{\text{opt}}$ hypothesis. \\
+\hline
+4 - Proposed new ideas and creative initiatives & & & & \checkmark & & Co-designed multi-tier defenses of current FedHEP and formulated the OR-BST architecture as a new combination to mitigate failure modes. \\
+\hline
+5 - Effective communication and collaboration & & & & & \checkmark & Co-authored the manuscript, delivered clear weekly briefings to Dr.~Leandro, and collaborated openly on research directions. \\
+\hline
+\end{tabularx}
+}
+\end{singlespace}
+
+\vspace{0.1em}
+\noindent\textbf{What are your main strengths?} \\
+My primary strength is analytical and critical thinking in distributed defense architectures. Rather than accepting theoretical assertions at face value, I formulate falsifiable hypotheses and evaluate them through empirical experiments and mathematical diagnostics, as demonstrated by testing the $K_{\text{opt}}$ claim, uncovering sample-budget confounding, and diagnosing TTT score inversion under ALIE. Analyzing multi-tier dynamics has deepened my understanding of distributed representation learning and grounded my new defense design.
+
+\vspace{0.1em}
+\noindent\textbf{Wanhat are your main areas of improvement?} \\
+I have identified several areas for improvement in experimental design and research execution. First, I will establish a rigorous pre-run verification checklist covering hyperparameter configurations, baseline settings, and data splits, accompanied by a small-scale variance pilot before launching large sweeps. Second, I will allocate more computational resources to critical phase boundaries ($q \in \{0.3, 0.4\}$) by running 5--10 random seeds rather than distributing compute uniformly across non-critical regimes. Finally, I will deepen my literature review of Byzantine attack mechanisms to refine baseline selections and benchmark against newly proposed defenses.
+
+\newpage
+\appendix
+\renewcommand{\thesection}{\Alph{section}}
+\titleformat{\section}{\large\bfseries}{Appendix \thesection:}{0.5em}{}
+
+\section*{Appendix A: Task 1 Deliverables \& Supplementary Evaluations}
+\addcontentsline{toc}{section}{Appendix A: Task 1 Deliverables \& Supplementary Evaluations}
+
+\noindent\textbf{Full Manuscript and Team Codebase Archive:} The complete research manuscript developed under Task 1 (submitted to AAMAS 2027 \cite{fedhep2027}) and the team's codebase are accessible at: \\
+{\footnotesize \url{https://drive.google.com/file/d/1xq7jo5FGxD2FNfoLxu4yTggEYjeAug8U/view?usp=sharing}}. \\
+Readers are referred to the paper for detailed algorithmic derivations and architectural specifications.
+
+\vspace{0.3em}
+\noindent\textbf{Defense-Scope Ablation (Idea 1):} I evaluated four defense scopes (\texttt{global}, \texttt{cluster}, \texttt{both}, \texttt{none}) across three hierarchical target tiers under ALIE and Sign-Flip attacks (Table~\ref{tab:idea1_scope}). Under variance-bounded ALIE, test accuracy was uniform ($\sim 42\%$) across all scopes, consistent with diagnostic findings that ALIE updates evade cosine filtering. Under gradient-inversion Sign-Flip attacks across all tiers, root-level filtering provides the primary defense: global-only achieves 36.38\% and bi-level achieves 37.63\%, while cluster-only filtering degrades to 20.94\% (worse than no defense at 25.57\%). These single-seed results indicate that root-tier filtering is the critical component.
+
+\begin{table}[H]
+\centering
+\begin{singlespace}
+\resizebox{\textwidth}{!}{%
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{|l|l|c|c|c|c|}
+\hline
+\textbf{Attack Scenario} & \textbf{Hierarchical Target Tier} & \textbf{Bi-Level (\texttt{both})} & \textbf{Root-Only (\texttt{global})} & \textbf{Cluster-Only (\texttt{cluster})} & \textbf{No Defense (\texttt{none})} \\
+\hline
+\textbf{ALIE ($q=0.2$)} & Root-Only & 42.14\% & 41.93\% & 41.84\% & 41.97\% \\
+& Parent-Only & 42.43\% & 43.01\% & 43.05\% & 43.89\% \\
+& All Tiers & 42.05\% & 43.30\% & 41.18\% & 42.01\% \\
+\hline
+\textbf{Sign-Flip ($q=0.2$)} & Root-Only & 37.30\% & 38.05\% & 31.66\% & 32.58\% \\
+& Parent-Only & 42.47\% & 41.68\% & 42.39\% & 41.72\% \\
+& All Tiers & \textbf{37.63\%} & 36.38\% & 20.94\% & 25.57\% \\
+\hline
+\end{tabular}%
+}
+\end{singlespace}
+\caption{Task 1: Defense-scope resilience across hierarchical target tiers on CIFAR-100 ($q=0.2$, seed 42). Root-level filtering provides the primary defense against all-tier Sign-Flip (36.38\% global-only vs. 37.63\% bi-level), whereas cluster-only filtering underperforms no defense (20.94\% vs. 25.57\%). Under ALIE, accuracy is uniform across scopes ($\sim 42\%$).}
+\label{tab:idea1_scope}
+\end{table}
+
+\newpage
+\noindent\textbf{ALIE Baseline Comparison Pilot (Idea 2):} Profiling ALIE across FedAvg, Ditto, Multi-Krum, and FedHEP over $q \in [0.1, 0.4]$ revealed that while FedHEP dominates at low attack ratios ($q \le 0.2$), its accuracy drops at $q=0.3$, where Ditto becomes superior (Figure~\ref{fig:idea2_alie}).
+
+\noindent\textbf{Cluster-Count Pilot (Idea 3):} Clean accuracy sweeps across $K \in \{1, 2, 3, 5, 8\}$ under moderate ($\alpha=0.5$) and extreme ($\alpha=0.05$) non-IID Dirichlet skews showed that clean accuracy varied by only $\sim 1.4\text{ pp}$, providing the first evidence of topological invariance (Figure~\ref{fig:idea3_k}).
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/idea2_alie_robustness_curve.png}
+        \caption{ALIE robustness curve across baselines}
+        \label{fig:idea2_alie}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/idea3_cluster_count_curve.png}
+        \caption{Clean accuracy across cluster count $K$}
+        \label{fig:idea3_k}
+    \end{subfigure}
+    \caption{Task 1 Exploratory Suites: (a) Preliminary ALIE attack comparison across four FL frameworks; (b) Initial cluster count sensitivity under moderate ($\alpha=0.5$) and severe ($\alpha=0.05$) Dirichlet non-IID partitions.}
+\end{figure}
+
+\newpage
+\section*{Appendix B: Supplementary Evaluations for Task 2}
+\addcontentsline{toc}{section}{Appendix B: Supplementary Evaluations for Task 2}
+
+\noindent Task 2 audited architectural claims regarding peer clustering across 77 experimental runs (Cluster-Count Sweep, Static vs. Dynamic Clustering Check, and Cluster-Ratio Sensitivity):
+
+\noindent\textbf{Clean Invariance across Cluster Counts (Cluster-Count Sweep, 63 runs):} Evaluating cluster counts $K \in \{1,\allowbreak 2,\allowbreak 3,\allowbreak 5,\allowbreak 8,\allowbreak 10,\allowbreak 15\}$ across three Dirichlet regimes ($\alpha \in \{0.05, 0.1, 0.5\}$) and three random seeds established that clean test accuracy varies by $\le 1.02\text{ pp}$ across all cluster counts (Figure~\ref{fig:postmid_a_k}). Tail fairness (accuracy of the bottom-10\% worst-performing clients) showed no systematic dependency on cluster count (Figure~\ref{fig:postmid_a_fairness}). Meanwhile, per-round communication latency increased linearly by $+5\text{ ms/round}$ from $K=1$ ($\sim 23\text{ ms}$) to $K=15$ ($\sim 29\text{ ms}$).
+
+\noindent\textbf{Evaluation of the Optimal Cluster Count Hypothesis (Cluster-Ratio Sensitivity, 12 runs):} My initial post-submission hypothesis that an optimal cluster count ratio $K_{\text{opt}} \approx 20\text{--}25\%\,N$ minimizes Byzantine degradation showed no detectable effect under ALIE ($q=0.2$). As shown in Table~\ref{tab:study_p2_k} and Figure~\ref{fig:p2_k_attack}, performance remained essentially flat across $K/N \in [13.3\%, 30.0\%]$ for any fixed $N$ (within a 2-seed spread of $\sim 4\text{ pp}$). The apparent cross-$N$ accuracy decline (from 47.19\% at $N=10$ to 43.48\% at $N=20$) was likely confounded by fixing total training samples to $\texttt{train\_subset} = 10{,}000$, which halved per-client samples from 1,000 ($N=10$) to 500 ($N=20$), while $N=15$ received $\sim 667$. Furthermore, the manuscript's reported $-8.19\text{ pp}$ penalty for $K=1$ was not reproduced in my experimental setup.
+
+\begin{table}[H]
+\centering
+\begin{singlespace}
+\resizebox{\textwidth}{!}{%
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{|c|c|c|c|c|c|}
+\hline
+\textbf{Clients ($N$)} & \textbf{Clusters ($K$)} & \textbf{Ratio $K/N$ (\%)} & \textbf{Mean Acc (\%)} & \textbf{Seed 42 / Seed 123} & \textbf{Study Source} \\
+\hline
+10 & 2 & 20.0\% & \textbf{47.19\%} & 45.27\% / 49.10\% & Cluster-Ratio Sensitivity \\
+10 & 3 & 30.0\% & 46.97\% & 45.00\% / 48.93\% & Cluster-Ratio Sensitivity \\
+\hline
+15 & 2 & 13.3\% & 46.22\% & 44.56\% / 47.87\% & Cluster-Ratio Sensitivity \\
+15 & 3 & 20.0\% & 45.68\% & 44.18\% / 47.17\% & Baseline Majority Benchmark \\
+15 & 4 & 26.7\% & 45.35\% & 43.97\% / 46.72\% & Cluster-Ratio Sensitivity \\
+\hline
+20 & 4 & 20.0\% & 43.48\% & 42.29\% / 44.67\% & Cluster-Ratio Sensitivity \\
+20 & 5 & 25.0\% & 43.53\% & 42.45\% / 44.60\% & Cluster-Ratio Sensitivity \\
+\hline
+\end{tabular}%
+}
+\end{singlespace}
+\caption{Task 2: Cluster-ratio sensitivity evaluation under ALIE attack ($q=0.2$, Dirichlet $\alpha=0.5$, 2 random seeds). Performance remains invariant within fixed $N$ regardless of cluster count.}
+\label{tab:study_p2_k}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/postmid_a_k_cluster_multiseed_curve.png}
+        \caption{Clean accuracy across $K$ (Cluster-Count Sweep)}
+        \label{fig:postmid_a_k}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/postmid_a_fairness_vs_k.png}
+        \caption{Bottom-10\% fairness across $K$ (Cluster-Count Sweep)}
+        \label{fig:postmid_a_fairness}
+    \end{subfigure}
+    \caption{Task 2 Cluster-Count Sweep: (a) Clean test accuracy (\%) of Defended FedHEP across $K \in \{1\dots 15\}$ under $\alpha \in \{0.05, 0.1, 0.5\}$; (b) Tail fairness of the bottom 10\% worst-performing clients.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{figures/part3_k_attack_sensitivity.png}
+    \caption{Task 2 Cluster-Ratio Sensitivity: Accuracy under ALIE attack ($q=0.2$) across client populations $N \in \{10, 15, 20\}$ and cluster counts $K$, indicating that cluster ratio $K/N$ had no detectable effect on Byzantine survival in this setup.}
+    \label{fig:p2_k_attack}
+\end{figure}
+
+\newpage
+\section*{Appendix C: Supplementary Evaluations for Task 3}
+\addcontentsline{toc}{section}{Appendix C: Supplementary Evaluations for Task 3}
+
+\noindent Task 3 evaluated defense layer mechanics and compared Defended FedHEP against robust centralized baselines across 106 experimental runs:
+
+\noindent\textbf{TTT Ablation Campaign (16 runs):} Comparing TTT=ON against TTT=OFF under Sign-Flip and ALIE ($q \in \{0.2, 0.3\}$) revealed no measurable accuracy benefit (TTT=ON averaged 36.79\% vs. TTT=OFF at 37.10\%, $\Delta = -0.31\text{ pp}$), while introducing a $+21.4\%$ defense latency overhead ($+8.03\text{ ms/round}$, Table~\ref{tab:study_d_ttt}). Diagnostic telemetry under ALIE (single run at $q=0.3$, seed 42) revealed trust-score inversion: malicious clients maintained $\bar{T}_b = 1.0$ while honest clients were penalized to $0.5757$, causing static thresholding ($\tau = 0.25$) to fail completely.
+
+\noindent\textbf{Five-Attack Robust Benchmark (90 runs):} FedHEP was evaluated against Coordinate Median and Multi-Krum ($m=3$) across 3 seeds on CIFAR-100 (Table~\ref{tab:study_c_attacks} and Figure~\ref{fig:study_c_bar}). FedHEP achieved superior accuracy on 4 of 5 attack vectors at $q=0.2$ and $q=0.3$. However, Coordinate Median achieved higher accuracy on average under IPM by 3--5 pp over 3 seeds (35.10\% vs. 31.78\% at $q=0.2$; 27.03\% vs. 21.99\% at $q=0.3$), exposing a vulnerability of cosine consensus to coordinate-wise orthogonal perturbations. Multi-Krum's low clean score (23.67\%) is likely an artifact of $m=3$ selection sparsity, which inflates comparative margins; re-evaluating with $m = n - f$ remains an important planned next step.
+
+\begin{table}[H]
+\centering
+\begin{singlespace}
+\resizebox{\textwidth}{!}{%
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{|l|c|c|c|c|c|c|}
+\hline
+\textbf{Attack Vector} & \multicolumn{3}{c|}{\textbf{$q=0.2$ Attack Rate}} & \multicolumn{3}{c|}{\textbf{$q=0.3$ Attack Rate}} \\
+\cline{2-7}
+& \textbf{FedHEP} & \textbf{Multi-Krum} & \textbf{Median} & \textbf{FedHEP} & \textbf{Multi-Krum} & \textbf{Median} \\
+\hline
+Delayed Onset (r15+) & \textbf{44.19\%} & 26.01\% & 31.84\% & \textbf{37.61\%} & 22.89\% & 23.82\% \\
+Adaptive Cosine & \textbf{43.84\%} & 23.89\% & 26.56\% & \textbf{34.90\%} & 21.47\% & 11.57\% \\
+ALIE & \textbf{45.50\%} & 21.84\% & 30.26\% & \textbf{33.53\%} & 7.28\% & 11.66\% \\
+Sign-Flip & \textbf{40.96\%} & 24.11\% & 28.68\% & \textbf{29.04\%} & 21.53\% & 19.24\% \\
+IPM ($\epsilon=0.1$) & 31.78\% & 23.67\% & \textbf{35.10\%} & 21.99\% & 15.51\% & \textbf{27.03\%} \\
+\hline
+\end{tabular}%
+}
+\end{singlespace}
+\caption{Task 3: Five-Attack Robust Baseline Benchmark. Mean test accuracy (\%) across 3 random seeds on CIFAR-100 under 5 Byzantine attack vectors at $q=0.2$ and $q=0.3$.}
+\label{tab:study_c_attacks}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figures/part3_study_c_with_baselines.png}
+    \caption{Task 3: Adversarial stress test comparing Defended FedHEP against Coordinate Median and Multi-Krum ($m=3$) across 5 Byzantine attacks. FedHEP leads on 4 of 5 attacks; Coordinate Median leads under IPM.}
+    \label{fig:study_c_bar}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{singlespace}
+\resizebox{\textwidth}{!}{%
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{|l|c|c|c|c|c|c|}
+\hline
+\textbf{Attack Scenario} & \textbf{Byzantine Ratio ($q$)} & \textbf{TTT=OFF Acc (\%)} & \textbf{TTT=ON Acc (\%)} & \textbf{Accuracy Delta ($\Delta$)} & \textbf{Defense Latency (OFF)} & \textbf{Defense Latency (ON)} \\
+\hline
+\textbf{ALIE} & $q=0.2$ & 45.29\% & 45.20\% & $-0.09\text{ pp}$ & $37.54\text{ ms/round}$ & $45.38\text{ ms/round}$ ($+20.9\%$) \\
+& $q=0.3$ & 33.29\% & 32.35\% & $-0.94\text{ pp}$ & $37.36\text{ ms/round}$ & $45.39\text{ ms/round}$ ($+21.5\%$) \\
+\hline
+\textbf{Sign-Flip} & $q=0.2$ & 41.64\% & 41.83\% & $+0.19\text{ pp}$ & $38.12\text{ ms/round}$ & $46.39\text{ ms/round}$ ($+21.7\%$) \\
+& $q=0.3$ & 28.20\% & 27.81\% & $-0.39\text{ pp}$ & $36.93\text{ ms/round}$ & $44.93\text{ ms/round}$ ($+21.6\%$) \\
+\hline
+\textbf{Overall Mean} & -- & \textbf{37.10\%} & \textbf{36.79\%} & $\mathbf{-0.31\text{ pp}}$ & $\mathbf{37.48\text{ ms/round}}$ & $\mathbf{45.52\text{ ms/round}}$ ($\mathbf{+21.4\%}$) \\
+\hline
+\end{tabular}%
+}
+\end{singlespace}
+\caption{Task 3: Temporal Trust Tracking (TTT) layer ablation across ALIE and Sign-Flip attacks on CIFAR-100 (2 random seeds), demonstrating empirical parity ($\Delta = -0.31\text{ pp}$) alongside a $+21.4\%$ defense latency overhead.}
+\label{tab:study_d_ttt}
+\end{table}
+
+\noindent\textbf{Analytical Commentary on TTT Inefficiency and Trust Inversion:} Comparing TTT=ON versus TTT=OFF demonstrates empirical parity across all regimes ($\Delta = -0.09\text{ pp}$ to $-0.94\text{ pp}$ under ALIE; $+0.19\text{ pp}$ to $-0.39\text{ pp}$ under Sign-Flip). Tabulating these numbers makes the empirical reality immediate: TTT provides no defensive benefit while imposing a costly $+8.04\text{ ms/round}$ computational overhead ($+21.4\%$). Diagnostic logging revealed the exact mathematical failure mechanism: under ALIE ($q=0.3$), stealthy adversaries maintain $\bar{T}_b = 1.0$ while honest clients drop to $0.5757$, proving that historical trust scoring fails precisely against sophisticated variance-bounded attacks.
+
+\newpage
+\section*{Appendix D: Supplementary Evaluations for Task 4}
+\addcontentsline{toc}{section}{Appendix D: Supplementary Evaluations for Task 4}
+
+\noindent Task 4 stress-tested Byzantine resilience limits across $q \in [0.0, 0.7]$ over 162 experimental runs (Majority-Attacker Stress Test and Third-Seed Boundary Validation):
+
+\noindent\textbf{Majority Stress Testing across $q \in [0.0, 0.7]$ (150 runs):} Table~\ref{tab:study_b_alie} and Figure~\ref{fig:study_b_curve} present breakdown curves under ALIE attacks across five aggregation methods. While Defended FedHEP achieves superior clean and low-intensity robustness ($q \le 0.2$), an empirical phase transition occurs at $q = 0.3\text{--}0.4$, well below the theoretical 0.5 threshold. At $q=0.3$, seed ranges overlap (FedHEP 20.09--44.35\%, Ditto 29.18--42.08\%), but Ditto establishes a decisive margin at $q \ge 0.4$ (25.72\% vs. 15.31\% at $q=0.4$; 25.90\% vs. 13.74\% at $q=0.5$). Multi-Krum ($m=3$) collapses to $\le 1.0\%$ at $q \ge 0.4$, while Trimmed Mean ($\beta=0.20$) and FedAvg degrade to $\sim 5\%$ and $\sim 11\text{--}13\%$ before collapsing at $q=0.6$.
+
+\noindent\textbf{Third-Seed Boundary Validation (12 runs):} Evaluating a third random seed (seed 7) confirmed high variance in FedHEP at $q=0.3$ (20.09\% to 44.35\%), whereas Ditto exhibited consistent stability across all three seeds. I hypothesize that Byzantine consensus bypasses intra-cluster filtering to contaminate FedHEP's shared feature backbone, whereas Ditto's localized bi-level optimization insulates private heads from representation collapse; I plan to isolate and test this representation mechanism in Task 5.
+
+\begin{table}[H]
+\centering
+\begin{singlespace}
+\resizebox{\textwidth}{!}{%
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{|c|c|c|c|c|c|}
+\hline
+\textbf{Attack Ratio $q$} & \textbf{Defended FedHEP} & \textbf{FedAvg} & \textbf{Ditto} & \textbf{Multi-Krum ($m=3$)} & \textbf{Trimmed Mean ($\beta=0.2$)} \\
+\hline
+0.0 & \textbf{46.89\%} & 37.73\% & 43.92\% & 23.67\% & 37.62\% \\
+0.1 & \textbf{46.41\%} & 37.32\% & 43.03\% & 27.85\% & 36.85\% \\
+0.2 & \textbf{45.68\%} & 35.17\% & 40.91\% & 23.60\% & 33.49\% \\
+0.3 & 33.14\% & 25.54\% & \textbf{35.82\%} & 9.87\% & 20.29\% \\
+0.4 & 15.31\% & 13.24\% & \textbf{25.72\%} & 0.92\% & 5.52\% \\
+0.5 & 13.74\% & 11.25\% & \textbf{25.90\%} & 0.97\% & 4.75\% \\
+0.6 & 4.66\% & 1.07\% & \textbf{21.47\%} & 1.00\% & 0.98\% \\
+0.7 & 2.19\% & 0.99\% & \textbf{17.61\%} & 1.00\% & 1.12\% \\
+\hline
+\end{tabular}%
+}
+\end{singlespace}
+\caption{Task 4: Majority-attacker comparison under ALIE attack on CIFAR-100 across $q \in [0.0, 0.7]$. Cells at $q \in \{0.3, 0.4\}$ for FedHEP, FedAvg, and Ditto average 3 seeds; all other cells average 2 seeds.}
+\label{tab:study_b_alie}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.72\textwidth]{figures/part3_study_b_full_comparison.png}
+    \caption{Task 4: Complete majority-attacker breakdown curves across five FL aggregation methods under Sign-Flip and ALIE attacks ($q \in [0.0, 0.7]$) on CIFAR-100. Empirical consensus degrades at $q=0.3\text{--}0.4$, where Ditto establishes a clear advantage under ALIE at $q \ge 0.4$.}
+    \label{fig:study_b_curve}
+\end{figure}
+
+\begin{singlespace}
+\noindent\textbf{Analytical Commentary on Majority Breakdown and Architectural Decoupling:} The empirical breakdown trajectories in Figure~\ref{fig:study_b_curve} and Table~\ref{tab:study_b_alie} provide key insights into decentralized FL under high adversary density:
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+    \item \textit{Premature Consensus Phase Transition ($q = 0.3\text{--}0.4$):} While classical Byzantine fault tolerance theories assume breakdown at $q \ge 0.5$, empirical consensus under statistical attacks like ALIE degrades prematurely between $q=0.3$ and $q=0.4$. In this regime, Byzantine nodes skew cluster-level mean estimations within benign variance thresholds, pulling consensus directions into poisoned half-spaces without triggering directional cosine rejection.
+    \item \textit{Representation Collapse:} The collapse of Multi-Krum to $\le 1.0\%$ at $q \ge 0.4$, followed by Trimmed Mean and FedAvg at $q=0.6$, reflects representation collapse. In FedHEP, because the entire neural network backbone is aggregated collectively across clusters, poisoned gradients accumulated across rounds progressively distort convolutional representations, dropping accuracy to 15.31\% at $q=0.4$.
+    \item \textit{Mechanisms of Ditto's High-$q$ Resilience:} In stark contrast, Ditto preserves non-trivial accuracy ($>21\%$ even at $q=0.6$). Ditto's bi-level objective decouples global representation learning from local personalization via an explicit $\ell_2$ penalty. When the global model collapses under Byzantine majority, the private heads effectively decouple, relying on local empirical risk minimization to preserve discriminability.
+    \item \textit{Direct Grounding for Defense Redesign (Task 5):} This comparative diagnosis directly motivates the five-stage OR-BST defense in Task 5: (1) coordinate median anchoring, (2) orthogonal anomaly scoring countering IPM and ALIE, (3) Bayesian soft trust without hard client rejection, (4) trust-modulated centered clipping bounding drift to $\mathcal{O}((T_i^{(t)})^2 \tau_c^{(t)})$, and (5) dispersion-aware inter-cluster aggregation with proximal backbone anchoring.
+\end{itemize}
+\end{singlespace}
+
+\newpage
+\section*{Appendix E: Algorithmic Specification of Orthogonal-Residual Bayesian Soft-Trust (OR-BST)}
+\label{sec:appendix_e}
+\addcontentsline{toc}{section}{Appendix E: Algorithmic Specification of Orthogonal-Residual Bayesian Soft-Trust (OR-BST)}
+
+\noindent To overcome trust-score inversion under variance-aware poisoning (e.g., ALIE \cite{baruch2019little}) and directional evasion (e.g., IPM \cite{xie2020fall} and Adaptive Cosine) without discarding heterogeneous non-IID clients, I formulate the \textbf{Orthogonal-Residual Bayesian Soft-Trust with Centered Clipping (OR-BST)} defense layer. OR-BST operates exclusively on shared representation backbone updates $\mathbf{g}_{i,\text{rep}}^{(t)} \in \mathbb{R}^{d_{\text{rep}}}$ to prevent personalized classifier head drift from confounding anomaly detection, decoupling defense into five sequential stages summarized in Table~\ref{tab:orbst_stages}.
+
+\begin{table}[H]
+\centering
+\begin{singlespace}
+\resizebox{\textwidth}{!}{%
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{|l|p{4.8cm}|p{7.2cm}|p{3.8cm}|}
+\hline
+\textbf{Stage} & \textbf{Vulnerability Addressed} & \textbf{Algorithmic Mechanism} & \textbf{Foundational Literature} \\
+\hline
+\textbf{1. Coordinate Anchor} & Mean estimation skew under colluding Byzantine clusters & Coordinate median $\bm{\mu}_{\text{med}}^{(t)}$ and scaled MAD $\bm{\sigma}_{\text{MAD}}^{(t)}$ on momentum $\mathbf{m}_i^{(t)}$ ($\gamma_m = 0.9$) & Yin et al. \cite{yin2018byzantine}, Rousseeuw \& Croux \cite{rousseeuw1993alternatives} \\
+\hline
+\textbf{2. Multi-Signal Scoring} & Orthogonal evasion (IPM), subspace perturbation, and ALIE & Signed projection deficit, JL spectral residual energy, and kurtosis discounting & Xie et al. \cite{xie2020fall}, Dasgupta \& Gupta \cite{dasgupta2003elementary}, Baruch et al. \cite{baruch2019little} \\
+\hline
+\textbf{3. Bayesian Soft Trust} & Binary rejection of honest non-IID clients \& trust inversion & Asymmetric $\BetaDist(a_i^{(t)}, b_i^{(t)})$ updates with LCB scoring $T_i^{(t)} \ge T_{\min}$ & J{\o}sang \& Ismail \cite{josang2002beta} \\
+\hline
+\textbf{4. Centered Clipping} & Unbounded client drift under high adversarial variance & Trust-modulated centered clipping bounding perturbation to $\mathcal{O}((T_i^{(t)})^2 \tau_c^{(t)})$ & Karimireddy et al. \cite{karimireddy2021learning} \\
+\hline
+\textbf{5. Inter-Cluster RFA} & Representation poisoning leaking from majority-attacked clusters & Smoothed Weiszfeld Geometric Median with dispersion weighting and proximal anchoring & Pillutla et al. \cite{pillutla2022robust} \\
+\hline
+\end{tabular}%
+}
+\end{singlespace}
+\caption{The five stages of the OR-BST defense layer, outlining the target vulnerability, mechanism, and literature grounding.}
+\label{tab:orbst_stages}
+\end{table}
+
+\noindent\textbf{Key Mathematical Formulations:} OR-BST governs client trust and bounded aggregation via four central equations:
+
+\paragraph{1. Signed Reference-Projection Deficit ($d_{i,\text{proj}}^{(t)}$).}
+To counter Inner Product Manipulation (IPM) \cite{xie2020fall} that inverts or contracts inner products along the descent direction, client momentum $\mathbf{m}_i^{(t)}$ is projected onto the unit consensus anchor $\mathbf{u}_*^{(t)} = \bm{\mu}_{\text{med}}^{(t)} / (\|\bm{\mu}_{\text{med}}^{(t)}\|_2 + \epsilon_0)$:
+\begin{equation}
+    p_i^{(t)} = \frac{\langle \mathbf{m}_i^{(t)}, \mathbf{u}_*^{(t)} \rangle}{\|\bm{\mu}_{\text{med}}^{(t)}\|_2 + \epsilon_0}, \quad
+    d_{i,\text{proj}}^{(t)} = \max\!\left(0, 1 - p_i^{(t)}\right) + \max\!\left(0, p_i^{(t)} - \kappa_{\text{scale}}\right).
+    \label{eq:proj_deficit}
+\end{equation}
+
+\paragraph{2. Kurtosis-Discounted Tail Ratio ($d_{i,\text{coord}}^{(t)}$).}
+ALIE \cite{baruch2019little} shifts coordinates uniformly near confidence bounds ($\rho_i^{(t)} \to 1, \kappa_i^{(t)} \approx 1$), whereas honest non-IID updates exhibit sparse, heavy-tailed activations ($\kappa_i^{(t)} \gg 3$). Letting $z_{i,j} = |m_{i,j}^{(t)} - \mu_{\text{med}, j}^{(t)}| / (\sigma_{\text{MAD}, j}^{(t)} + \epsilon_0)$, the tail-exceedance fraction $\rho_i^{(t)}$ and fourth-moment kurtosis $\kappa_i^{(t)}$ are combined as:
+\begin{equation}
+    d_{i,\text{coord}}^{(t)} = \rho_i^{(t)} \cdot \exp\!\left(-\lambda_{\kappa} \max\!\left(0, \kappa_i^{(t)} - 3\right)\right), \quad \text{where } \rho_i^{(t)} = \frac{1}{d_{\text{rep}}} \sum_{j=1}^{d_{\text{rep}}} \mathbb{I}\!\left(z_{i,j} > 1.0\right).
+    \label{eq:kurtosis}
+\end{equation}
+
+\paragraph{3. Asymmetric Beta Lower-Confidence-Bound (LCB) Soft Trust ($T_i^{(t)}$).}
+Latent client reliability is modeled via a $\BetaDist(a_i^{(t)}, b_i^{(t)})$ posterior \cite{josang2002beta} updated with asymmetric forgetting factors ($0 < \gamma_a < \gamma_b < 1$) and penalty gain $\eta_{\text{pen}} > 1$. The soft-trust score $T_i^{(t)}$ is evaluated via its Lower Confidence Bound to penalize epistemic uncertainty without hard rejection:
+\begin{equation}
+    T_i^{(t)} = \max\!\left(T_{\min},\; \frac{a_i^{(t)}}{a_i^{(t)} + b_i^{(t)}} - \lambda_{\text{unc}} \sqrt{\frac{a_i^{(t)} b_i^{(t)}}{\left(a_i^{(t)} + b_i^{(t)}\right)^2 \!\left(a_i^{(t)} + b_i^{(t)} + 1\right)}}\right).
+    \label{eq:beta_lcb}
+\end{equation}
+
+\paragraph{4. Trust-Modulated Centered Clipping.}
+Each update undergoes coordinate Winsorization around $\bm{\mu}_{\text{med}}^{(t)}$, followed by reference-centered clipping \cite{karimireddy2021learning} around the prior consensus update $\mathbf{v}_c^{(t-1)}$ with base radius $\tau_c^{(t)} = \Med_{i \in \mathcal{C}_c}\|\tilde{\mathbf{g}}_i^{(t)} - \mathbf{v}_c^{(t-1)}\|_2$:
+\begin{equation}
+    \mathbf{v}_c^{(t)} = \mathbf{v}_c^{(t-1)} + \sum_{i \in \mathcal{C}_c} w_i^{(t)} \!\left(\tilde{\mathbf{g}}_i^{(t)} - \mathbf{v}_c^{(t-1)}\right) \min\!\left(1, \frac{\tau_c^{(t)} \cdot \left(T_i^{(t)} / \max_{k \in \mathcal{C}_c} T_k^{(t)}\right)}{\left\|\tilde{\mathbf{g}}_i^{(t)} - \mathbf{v}_c^{(t-1)}\right\|_2 + \epsilon_0}\right).
+    \label{eq:centered_clipping}
+\end{equation}
+Modulating both $w_i^{(t)} = T_i^{(t)} / \sum_k T_k^{(t)}$ and the clipping radius by $T_i^{(t)}$ bounds the perturbation of any suspicious client $i$ to $\mathcal{O}((T_i^{(t)})^2 \tau_c^{(t)})$. Inter-cluster consensus is then aggregated via $R$-step smoothed Weiszfeld iterations using weights $w_c^{(r)} = \pi_c^{(t)} / \max(\nu, \|\mathbf{v}_{\text{global}}^{(r)} - \mathbf{v}_{c,\text{rep}}^{(t)}\|_2)$ \cite{pillutla2022robust}.
+
+\vspace{0.3em}
+\noindent\textbf{Experimental Risks \& Implementation Caveats:}
+Translating OR-BST into empirical federated deployments involves three notable experimental risks: (1) \textit{Small Cluster Finite-Sample Noise}: In settings with $N=15$ clients and $K=3$ clusters, each cluster contains only 5 clients; with 1--2 adversaries, sample median and MAD estimators exhibit elevated finite-sample variance. (2) \textit{Non-IID False Positives in Projection Deficit}: Under severe Dirichlet skews ($\alpha = 0.05$), honest clients possessing rare local class distributions may produce gradient updates whose projection onto $\mathbf{u}_*^{(t)}$ deviates significantly from the median, risking false trust penalties unless $\kappa_{\text{scale}}$ and evidence variance $\sigma_{\mathcal{L}}$ are calibrated conservatively. (3) \textit{Sensitivity of ALIE Tail Detection}: ALIE perturbations designed around empirical variance bounds require proper calibration of the tail exceedance cutoff ($z_{i,j} > 1.0$) to avoid under-detecting slight coordinate shifts.
+
+\vspace{0.3em}
+\noindent\textbf{Codebase Repository \& Validation Status:}
+\noindent\textbf{Codebase Repository:}
+All project code, including the defense implementations, experimental configurations, benchmark runners, and evaluation scripts, is maintained under the \texttt{oreh/} directory in the project's GitHub repository: \\
+{\footnotesize \url{https://github.com/nam200718/Topology-aware-FDL}}. \\
+At this midterm stage, OR-BST is in the algorithmic formulation and initial design phase; complete end-to-end implementation and empirical benchmarking across CIFAR-100 will be executed during the final period.
+
+\begin{thebibliography}{99}
+\bibitem{blanchard2017machine}
+P.~Blanchard, E.~M. El~Mhamdi, R.~Guerraoui, and J.~Stainer, ``Machine learning with adversaries: Byzantine tolerant gradient descent,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, vol.~30, 2017, pp. 119--129.
+
+\bibitem{yin2018byzantine}
+D.~Yin, Y.~Chen, R.~Kannan, and P.~Bartlett, ``Byzantine-robust distributed learning: Towards optimal statistical rates,'' in \emph{International Conference on Machine Learning (ICML)}, PMLR vol.~80, 2018, pp. 5650--5659.
+
+\bibitem{rousseeuw1993alternatives}
+P.~J. Rousseeuw and C.~Croux, ``Alternatives to the median absolute deviation,'' \emph{Journal of the American Statistical Association}, vol.~88, no. 424, pp. 1273--1283, 1993.
+
+\bibitem{xie2020fall}
+C.~Xie, O.~Koyejo, and I.~Gupta, ``Fall of empires: Breaking Byzantine-tolerant SGD by inner product manipulation,'' in \emph{Uncertainty in Artificial Intelligence (UAI)}, 2020, pp. 261--270.
+
+\bibitem{dasgupta2003elementary}
+S.~Dasgupta and A.~Gupta, ``An elementary proof of a theorem of Johnson and Lindenstrauss,'' \emph{Random Structures \& Algorithms}, vol.~22, no.~1, pp. 60--65, 2003.
+
+\bibitem{baruch2019little}
+G.~Baruch, M.~Baruch, and Y.~Goldberg, ``A little is enough: Circumventing defenses for distributed learning,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, vol.~32, 2019, pp. 4326--4337.
+
+\bibitem{josang2002beta}
+A.~J{\o}sang and R.~Ismail, ``The beta reputation system,'' in \emph{Proceedings of the 15th Bled Electronic Commerce Conference}, 2002, pp. 2502--2511.
+
+\bibitem{karimireddy2021learning}
+S.~P. Karimireddy, L.~He, and M.~Jaggi, ``Learning from history for Byzantine robust distributed optimization,'' in \emph{International Conference on Machine Learning (ICML)}, PMLR vol.~139, 2021, pp. 5311--5319.
+
+\bibitem{pillutla2022robust}
+K.~Pillutla, S.~M. Kakade, and Z.~Harchaoui, ``Robust aggregation for federated learning,'' \emph{IEEE Transactions on Signal Processing}, vol.~70, pp. 1142--1154, 2022.
+
+\bibitem{li2021ditto}
+T.~Li, S.~Hu, M.~Sanjabi, and V.~Smith, ``Ditto: Fair and robust federated learning through personalization,'' in \emph{International Conference on Machine Learning (ICML)}, PMLR vol.~139, 2021, pp. 6357--6368.
+
+\end{thebibliography}
+
+\end{document}

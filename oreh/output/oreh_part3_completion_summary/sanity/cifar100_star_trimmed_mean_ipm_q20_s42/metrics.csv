@@ -1,0 +1,2 @@
+round,test_accuracy,test_loss,participating_clients,total_clients_targeted,evaluated,ensemble_test_accuracy,ensemble_test_loss,bottom10_fairness,per_client_accuracy
+1,2.6,4.53626953125,15,15,True,2.6,4.536269702911377,0.0,"{'0': 0.9346, '1': 1.8692, '2': 3.2967, '3': 3.8462, '4': 0.0, '5': 0.0, '6': 7.1429, '7': 0.0, '8': 0.0, '9': 16.6667, '10': 22.2222, '11': 0.0, '12': 0.0, '13': 0.0, '14': 0.0}"

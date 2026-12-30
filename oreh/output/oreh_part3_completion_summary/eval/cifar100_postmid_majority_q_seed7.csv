@@ -1,0 +1,13 @@
+dataset,method,defense_scope,attack_target_tier,attack_type,byzantine_rate,num_clusters,alpha,seed,final_test_acc,bottom_10_fairness,tier1_latency_ms,tier2_latency_ms,total_defense_latency_ms,byzantine_trust_score,honest_trust_score,total_runtime_s
+cifar100,Defended FedHEP,both,all,sign_flip,0.3,3,0.5,7,28.77,7.59,25.39,22.88,48.27,0.6214,0.9786,285.58
+cifar100,Defended FedHEP,both,all,sign_flip,0.4,3,0.5,7,7.23,1.05,25.67,22.16,47.83,0.6517,0.848,286.44
+cifar100,Defended FedHEP,both,all,alie,0.3,3,0.5,7,34.97,25.83,25.35,21.85,47.2,1.0,0.6289,285.98
+cifar100,Defended FedHEP,both,all,alie,0.4,3,0.5,7,20.38,15.0,25.16,21.72,46.87,1.0,0.6233,285.32
+cifar100,FEDAVG,star_centralized,root_only,sign_flip,0.3,1,0.5,7,0.97,0.0,0.0,0.0,0.0,1.0,1.0,192.23
+cifar100,FEDAVG,star_centralized,root_only,sign_flip,0.4,1,0.5,7,0.97,0.0,0.0,0.0,0.0,1.0,1.0,191.41
+cifar100,FEDAVG,star_centralized,root_only,alie,0.3,1,0.5,7,24.77,19.62,0.0,0.0,0.0,1.0,1.0,192.53
+cifar100,FEDAVG,star_centralized,root_only,alie,0.4,1,0.5,7,17.1,12.03,0.0,0.0,0.0,1.0,1.0,192.43
+cifar100,DITTO,star_centralized,root_only,sign_flip,0.3,1,0.5,7,21.34,10.0,0.0,0.0,0.0,1.0,1.0,398.19
+cifar100,DITTO,star_centralized,root_only,sign_flip,0.4,1,0.5,7,4.82,2.79,0.0,0.0,0.0,1.0,1.0,397.68
+cifar100,DITTO,star_centralized,root_only,alie,0.3,1,0.5,7,36.21,27.08,0.0,0.0,0.0,1.0,1.0,398.41
+cifar100,DITTO,star_centralized,root_only,alie,0.4,1,0.5,7,29.03,20.42,0.0,0.0,0.0,1.0,1.0,400.9
