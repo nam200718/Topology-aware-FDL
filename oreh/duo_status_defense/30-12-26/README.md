@@ -11,6 +11,7 @@ Mọi thay đổi nằm trong folder này. `../fedhep_plus/` giữ nguyên như 
 | `duo_fl/run.py` | Danh sách job, chạy một job, theo dõi BatchNorm |
 | `duo_fl/summarize.py`, `duo_fl/figures.py` | Bảng và hình; gộp được output của cả 3 notebook |
 | `duo_fl_A_*.ipynb`, `duo_fl_B_*.ipynb`, `duo_fl_C_*.ipynb` | Notebook Kaggle |
+| `duo_fast_1_*.ipynb`, `duo_fast_2_*.ipynb` | Notebook Kaggle bản nhanh, xem mục 4 |
 | `test_duo_fl.py` | Kiểm tra nhanh, không cần train |
 
 ## 1. Bug đã sửa
@@ -84,6 +85,22 @@ Gộp kết quả khi đã tải về:
 
 ```powershell
 $env:PYTHONPATH = "oreh/duo_status_defense/30-12-26"; python -m duo_fl.summarize oreh/duo_status_defense/30-12-26/merged <folder output A> <folder output B> <folder output C>
+```
+
+### Bản nhanh (chạy ngày 30/12, xong trước 13h)
+
+`duo_fast_1_*.ipynb` (159 run, khoảng 4.0 giờ) và `duo_fast_2_*.ipynb` (114 run, khoảng 3.7 giờ), chạy song song, tự dừng lúc 12:15.
+
+- Cách train không đổi: 25 round, 3 seed, 10000 ảnh.
+- Chỉ có f = 0, 3, 6. Các f = 2, 4, 7 của duo v2 trên 4 model mới sẽ chưa có.
+- Không chạy lại run ngày 24/12 nào không dính bug: FedHEP (trừ sign flip), và bản không defense của FedRS, Ditto, FedBABU (trừ sign flip; FedBABU trừ cả Min-Sum + jitter). Code của các run này không đổi từ hôm đó (cùng `code_version` 5d0915d8580d).
+- Không chạy oracle khi f = 0, vì không có ai để bỏ thì oracle trùng với bản không defense.
+- Duo v1 và hai bản phụ chưa có số sign flip mới.
+
+Gộp với kết quả 24/12 trên máy (cột `source` trong `all_summary.csv` ghi run nào lấy từ ngày nào):
+
+```powershell
+$env:PYTHONPATH = "oreh/duo_status_defense/30-12-26"; python -m duo_fl.summarize oreh/duo_status_defense/30-12-26/merged <folder output 1> <folder output 2> --old oreh/duo_status_defense/24-12-26/24-12-26_duo_v2_fedhep oreh/duo_status_defense/24-12-26/24-12-26_duo_v2_baselines
 ```
 
 ## 5. Khi nào được nói "áp dụng được cho model này"

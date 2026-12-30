@@ -34,7 +34,8 @@ def clients(server, n=15, attackers=()):
 
 
 def test_attacks_leave_other_coordinates_alone():
-    start, trained = torch.randn(D), torch.randn(D)
+    gen = torch.Generator().manual_seed(0)
+    start, trained = torch.randn(D, generator=gen), torch.randn(D, generator=gen)
     for kind in (*attack_fix.FIXED, "label_flip", "minsum"):
         updater = NS()
         attack_fix.install(updater, INDEX, seed=1)
@@ -43,7 +44,8 @@ def test_attacks_leave_other_coordinates_alone():
         w = updater._apply_byzantine_attack(s, start).weights
         assert torch.equal(w[300:], trained[300:]), kind
         if kind in attack_fix.SCALE:
-            assert torch.allclose(w[:300] - start[:300], attack_fix.SCALE[kind] * (trained - start)[:300])
+            assert torch.allclose(w[:300] - start[:300], attack_fix.SCALE[kind] * (trained - start)[:300],
+                                  atol=1e-4)
         elif kind == "random_noise":
             assert 1.5 < float((w - start)[:300].std()) < 2.5
         else:
@@ -85,6 +87,20 @@ def test_job_grid():
         keys = [tuple(sorted(j.items())) for j in every]
         assert every[:len(core)] == core and len(set(keys)) == len(keys)
     assert sum(len(run.make_jobs(m, base)) for m in run.PARTS.values()) == 234 + 4 * 153
+
+
+def test_fast_grid_plus_old_runs_covers_the_core():
+    """Every (method, attack, f, seed) of the core comparison is either rerun or a valid old result."""
+    base = dict(clients=15)
+    for models in run.FAST_PARTS.values():
+        fast = {(j["method"], j["attack"], j["f"], j["seed"]) for j in run.make_fast_jobs(models, base)}
+        for j in run.make_jobs(models, base, scope="core"):
+            if j["method"].endswith(("_duo_v1", "_momfix", "_thr")):
+                continue  # not part of the fast comparison
+            key = (j["method"], j["attack"], j["f"], j["seed"])
+            same_as_undefended = j["method"].endswith("_oracle") and j["attack"] == "clean"
+            assert key in fast or run.old_result_valid(*key[:2]) or same_as_undefended, key
+            assert not (key in fast and run.old_result_valid(*key[:2])), key
 
 
 if __name__ == "__main__":

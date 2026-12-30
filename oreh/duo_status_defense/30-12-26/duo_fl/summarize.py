@@ -1,8 +1,10 @@
-"""Tables and figures from finished runs, in one notebook or merged over all three.
+"""Tables and figures from finished runs, in one notebook or merged over several.
 
-    python -m duo_fl.summarize OUT_DIR RESULT_DIR [RESULT_DIR ...]     (folders may hold zips)
-"""
+    python -m duo_fl.summarize OUT_DIR RESULT_DIR [RESULT_DIR ...] [--old OLD_DIR ...]
+
+Folders may hold zips. --old adds the 2026-12-24 runs that the attack bug did not touch."""
 import argparse
+import json
 import sys
 import traceback
 from pathlib import Path
@@ -15,11 +17,20 @@ from fedhep_plus import kaggle_tools as kt
 KEYS = ["method", "attack", "f", "seed"]
 
 
-def load(roots):
-    """Results of this package only (they carry a BatchNorm log), without the tiny preflight runs."""
-    found = [d for d in kt.find_results([Path(r) for r in roots]).values() if "batchnorm" in d]
+def load(roots, old=()):
+    """Results of this package (they carry a BatchNorm log), without the tiny preflight runs, plus the
+    valid results under `old` that have no new run with exactly the same job."""
+    read = lambda folders: list(kt.find_results([Path(r) for r in folders]).values())
+    key = lambda d: json.dumps(d["job"], sort_keys=True)
+    found = [d for d in read(roots) if "batchnorm" in d]
     size = max((d["job"]["rounds"] * d["job"]["train"] for d in found), default=0)
-    return [d for d in found if d["job"]["rounds"] * d["job"]["train"] == size]
+    found = {key(d): d for d in found if d["job"]["rounds"] * d["job"]["train"] == size}
+    setting = lambda d: {k: v for k, v in d["job"].items() if k not in KEYS}
+    want = setting(next(iter(found.values()))) if found else None
+    for d in read(old) if old else []:
+        if "batchnorm" not in d and setting(d) == want and run.old_result_valid(d["job"]["method"], d["job"]["attack"]):
+            found.setdefault(key(d), dict(d, batchnorm=None))
+    return list(found.values())
 
 
 def build_summary(raw, out: Path, prefix: str):
@@ -28,8 +39,9 @@ def build_summary(raw, out: Path, prefix: str):
     s["model"], s["arm"] = [m for m, _ in split], [d or "none" for _, d in split]
     bn = {tuple(d["job"][k] for k in KEYS): d["batchnorm"] for d in raw}
     rows = [bn[tuple(r)] for r in s[KEYS].itertuples(index=False)]
-    s["min_bn_var"] = [min(b["min_var"] for b in r) for r in rows]
-    s["broken_rounds"] = [sum(b["min_var"] <= 0 or not b["finite"] for b in r) for r in rows]
+    s["source"] = ["2026-12-24" if r is None else "2026-12-30" for r in rows]
+    s["min_bn_var"] = [min(b["min_var"] for b in r) if r else None for r in rows]  # old runs have no log
+    s["broken_rounds"] = [sum(b["min_var"] <= 0 or not b["finite"] for b in r) if r else None for r in rows]
     s.to_csv(out / f"{prefix}_summary.csv", index=False)
     return s
 
@@ -89,8 +101,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("results", nargs="+")
+    ap.add_argument("--old", nargs="*", default=[])
     a = ap.parse_args()
-    raw = load(a.results)
+    raw = load(a.results, a.old)
     if not raw:
         sys.exit("No results of duo_fl found.")
     import matplotlib

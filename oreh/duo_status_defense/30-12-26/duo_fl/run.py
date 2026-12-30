@@ -42,6 +42,8 @@ CORE_ARMS = {FEDHEP: ("", "_duo_v1", "_duo_v1_momfix", "_duo_v2_thr", "_duo_v2",
              **{m: ("", "_duo_v2", "_oracle") for m in STAR}}
 EXTRA_ARMS = ("", "_duo_v2")
 PARTS = {"A": (FEDHEP, "fedavg"), "B": ("fedbabu", "fedrs"), "C": ("ditto",)}
+# Fast grid: f = 0, 3, 6 only, and nothing that the 2026-12-24 runs already measured correctly.
+FAST_PARTS = {"1": (FEDHEP, "fedavg", "fedbabu"), "2": ("fedrs", "ditto")}
 NOT_VERSIONED = {"figures.py", "summarize.py"}  # only read finished results
 
 
@@ -57,6 +59,28 @@ def make_jobs(models, base, seeds=SEEDS, scope="all"):
         jobs += [job(m + arm, a, f, s) for s in seeds for m in models for arm in EXTRA_ARMS
                  for a in ATTACKS for f in EXTRA_F]
     return jobs
+
+
+def old_result_valid(method, attack) -> bool:
+    """Can a 2026-12-24 result stand in for a new run? Not for the attacks that were broken, and not for
+    FedBABU under minsum_jitter, whose noise was sized with the head that FedBABU never uploads. That
+    study had every FedHEP arm but only the undefended star methods, and no FedAvg."""
+    base, defense = split_method(method)
+    if attack in ("sign_flip", "gradient_ascent", "random_noise"):
+        return False
+    if base == FEDHEP:
+        return True
+    return defense is None and (base in ("fedrs", "ditto") or (base == "fedbabu" and attack != "minsum_jitter"))
+
+
+def make_fast_jobs(models, base, seeds=SEEDS):
+    """None, duo v2 and oracle at f = 0, 3, 6, one full seed after the other. Merge with the old runs in
+    summarize.py."""
+    grid = [("clean", 0)] + [(a, f) for a in ATTACKS for f in CORE_F]
+    todo = [(s, m + arm, a, f) for s in seeds for m in models for arm in ("", "_duo_v2", "_oracle")
+            for a, f in grid if not (arm == "_oracle" and a == "clean")]  # no attackers: same as no defense
+    return [dict(base, method=m, attack=a, f=f, seed=s) for s, m, a, f in todo
+            if not old_result_valid(m, a)]
 
 
 def preflight_jobs(jobs):
